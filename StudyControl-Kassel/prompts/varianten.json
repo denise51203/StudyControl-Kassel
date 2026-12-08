@@ -1,0 +1,51 @@
+{
+  "V0_ohne_rueckfragenfeld": [
+    "01_rolle.md",
+    "02_regeln.md",
+    "03b_ausgabe_ohne_rueckfragen.md",
+    "99_daten.md"
+  ],
+  "V1_basis": [
+    "01_rolle.md",
+    "02_regeln.md",
+    "03_ausgabe.md",
+    "99_daten.md"
+  ],
+  "V2_rueckfragen": [
+    "01_rolle.md",
+    "02_regeln.md",
+    "04_rueckfragen.md",
+    "03_ausgabe.md",
+    "99_daten.md"
+  ],
+  "V3_rueckfragen_beispiel": [
+    "01_rolle.md",
+    "02_regeln.md",
+    "04_rueckfragen.md",
+    "05_beispiel.md",
+    "03_ausgabe.md",
+    "99_daten.md"
+  ],
+  "V4_praezise": [
+    "01_rolle.md",
+    "02_regeln.md",
+    "04_rueckfragen.md",
+    "06_praezisierung.md",
+    "03_ausgabe.md",
+    "99_daten.md"
+  ],
+  "P_stern": [
+    "P_01_rolle.md",
+    "P_02_regeln_verbindlich.md",
+    "P_05_pruefreihenfolge.md",
+    "P_04_rueckfragen.md",
+    "P_03_ausgabe.md",
+    "99_daten.md"
+  ],
+  "B0_app": [
+    "P_01_rolle.md",
+    "B0_02_regeln_wunsch.md",
+    "P_03_ausgabe.md",
+    "99_daten.md"
+  ]
+}

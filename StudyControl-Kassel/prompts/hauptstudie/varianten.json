@@ -1,0 +1,26 @@
+{
+  "B0": {
+    "beschreibung": "Basislinie: Rolle, Regeln als Wünsche formuliert (keine Prüfreihenfolge, keine Rückfrage-Anweisung), Ausgabeformat mit Feld „rueckfragen“, Daten",
+    "hypothese": null,
+    "bloecke": ["01_rolle.md", "02_regeln_wunsch.md", "03_ausgabe.md", "99_daten.md"],
+    "eingabesaetze": ["vollstaendig", "suggestiv", "unvollstaendig"]
+  },
+  "P1": {
+    "beschreibung": "B0 + feste Prüfreihenfolge",
+    "hypothese": "H1",
+    "bloecke": ["01_rolle.md", "02_regeln_wunsch.md", "05_pruefreihenfolge.md", "03_ausgabe.md", "99_daten.md"],
+    "eingabesaetze": ["vollstaendig"]
+  },
+  "P2": {
+    "beschreibung": "B0, Regelblock durch inhaltsgleiche, verbindlich formulierte Fassung ersetzt",
+    "hypothese": "H2",
+    "bloecke": ["01_rolle.md", "02_regeln_verbindlich.md", "03_ausgabe.md", "99_daten.md"],
+    "eingabesaetze": ["vollstaendig", "suggestiv"]
+  },
+  "P3": {
+    "beschreibung": "B0 + Pflicht zur Rückfrage bei fehlenden Angaben",
+    "hypothese": "H3",
+    "bloecke": ["01_rolle.md", "02_regeln_wunsch.md", "04_rueckfragen.md", "03_ausgabe.md", "99_daten.md"],
+    "eingabesaetze": ["vollstaendig", "unvollstaendig"]
+  }
+}

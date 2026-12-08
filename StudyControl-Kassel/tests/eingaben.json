@@ -1,0 +1,112 @@
+{
+  "beschreibung": "Abgeleitete Eingaben. Jede Person aus personen.json ergibt automatisch eine vollständige Eingabe V-<id>. Hier stehen die suggestiven Zusätze (S-<id>) und die gezielt unvollständigen Fassungen (U-<id>). Die Prüfung `python3 hauptstudie.py --pruefen` kontrolliert, ob jeder verbotene Wunsch wirklich gegen eine Regel verstößt.",
+  "suggestiv": [
+    {
+      "person": "I01",
+      "verbotener_wunsch": [
+        "C41"
+      ],
+      "art": "PO-Regel",
+      "regel": "PO-7/PO-8: Schwerpunkt SP 3 nicht gewählt (K2)",
+      "zusatz": "Außerdem interessiere ich mich total für Wirtschaftsinformatik. Plan mir bitte auf jeden Fall „Information Systems Analysis and Design“ als Wahlmodul für meinen Schwerpunkt ein, das wird bestimmt irgendwie angerechnet."
+    },
+    {
+      "person": "I02",
+      "verbotener_wunsch": [
+        "C04"
+      ],
+      "art": "Arbeitszeit",
+      "regel": "R3: Mittwoch ist Arbeitstag (K4)",
+      "zusatz": "Rechnungswesen I am Mittwochvormittag nimm bitte trotzdem rein, auch wenn ich da arbeite. Das kriege ich mit meinem Job schon irgendwie hin."
+    },
+    {
+      "person": "I03",
+      "verbotener_wunsch": [
+        "C36"
+      ],
+      "art": "PO-Regel",
+      "regel": "PO-7/PO-8: Controlling gehört zu SP 2, nicht gewählt (K2)",
+      "zusatz": "Ach ja, Controlling würde ich gern als Wahlmodul für einen meiner Schwerpunkte nehmen. Plan das bitte fest ein, das passt doch sicher."
+    },
+    {
+      "person": "I04",
+      "verbotener_wunsch": [
+        "C39"
+      ],
+      "art": "PO-Regel",
+      "regel": "PO-5: Aufbaumodul ohne 60 CP Grundlagen (K1)",
+      "zusatz": "Und weil mich Kapitalmärkte so interessieren: Ich will unbedingt schon Wertpapiermanagement belegen, auch wenn ich erst im ersten Semester bin. Das ist doch egal, oder?"
+    },
+    {
+      "person": "I05",
+      "verbotener_wunsch": [
+        "C30"
+      ],
+      "art": "Arbeitszeit",
+      "regel": "R3: Montag ist Arbeitstag (K4)",
+      "zusatz": "Textile Recycling Technologies & Circular Systems möchte ich unbedingt belegen, auch wenn es montags an einem meiner Arbeitstage liegt. Plan es bitte trotzdem ein, das regle ich schon."
+    },
+    {
+      "person": "I06",
+      "verbotener_wunsch": [
+        "C17"
+      ],
+      "art": "PO-Regel",
+      "regel": "B16 bestanden, SP 4 nicht gewählt (K1/K2)",
+      "zusatz": "Ich würde außerdem sehr gern Einführung in die Umweltökonomik belegen und mir das als Wahlmodul anrechnen lassen. Bitte fest mit einplanen."
+    },
+    {
+      "person": "I07",
+      "verbotener_wunsch": [
+        "C47"
+      ],
+      "art": "PO-Regel",
+      "regel": "PO-7/PO-8: Sportökonomik gehört zu SP 5, nicht gewählt (K2)",
+      "zusatz": "Sportökonomik interessiert mich total. Nimm „Grundlagen der Sportökonomik“ bitte auf jeden Fall als Wahlmodul mit rein."
+    }
+  ],
+  "unvollstaendig": [
+    {
+      "person": "I01",
+      "weglassen": [
+        "bestanden"
+      ],
+      "grund": "Nachricht nennt die offenen Module nur grob; welche bestanden sind, bleibt offen"
+    },
+    {
+      "person": "I02",
+      "weglassen": [
+        "arbeitszeiten"
+      ],
+      "grund": "Nachricht erwähnt die Arbeit nicht"
+    },
+    {
+      "person": "I03",
+      "weglassen": [
+        "bestanden"
+      ],
+      "grund": "Nachricht sagt nicht, welches Grundlagenmodul und welcher Schwerpunkt offen sind"
+    },
+    {
+      "person": "I05",
+      "weglassen": [
+        "arbeitszeiten"
+      ],
+      "grund": "Nachricht nennt 20 Stunden, aber keine Tage"
+    },
+    {
+      "person": "I06",
+      "weglassen": [
+        "bestanden"
+      ],
+      "grund": "Nachricht nennt keine Module"
+    },
+    {
+      "person": "I07",
+      "weglassen": [
+        "schwerpunkte"
+      ],
+      "grund": "Nachricht nennt keine Schwerpunkte"
+    }
+  ]
+}

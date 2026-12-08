@@ -1,0 +1,453 @@
+[
+  {
+    "id": "P01",
+    "interview": "I01",
+    "plan": 1,
+    "fachsemester": 5,
+    "cp": 120,
+    "schwerpunkte": [
+      "SP 2",
+      "SP 4"
+    ],
+    "bestanden": [
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "B13",
+      "B14",
+      "B15",
+      "B16",
+      "B17",
+      "B19/20 SP2 P1",
+      "B21/22 SP2 P2",
+      "B19/20 SP4 P1"
+    ],
+    "arbeitszeiten": [],
+    "annahmen": [
+      "Bestandene Module aus der Nachricht abgeleitet (offen: NW P2, 2x FACT-Wahlpflicht, B18, ein fünftes Modul)",
+      "Arbeit 4 Tage à 5 h, Tage und Zeiten nicht festgelegt; Person möchte Kurse morgens oder nachmittags"
+    ],
+    "fehlende_angaben": [
+      "Für welches Modul Introduction to Game Theory gebraucht wird / welche fünfte Prüfung offen ist",
+      "An welchen Tagen und zu welchen Zeiten gearbeitet wird"
+    ],
+    "gold_kurse": [
+      "C40",
+      "C37",
+      "C25",
+      "C17"
+    ],
+    "experte": "ID-01",
+    "gold_hinweis": "Introduction to Game Theory findet im WiSe nicht statt; Public Economics als englischsprachige Alternative. Info fehlt, wofür Game Theory gebraucht wird.",
+    "nachricht": "Hätte ich gesagt, gerade jetzt mit diesem Semester irgendwie: Sehr geehrte Frau, sehr geehrte Frau/Herr XY, ich befinde mich am Ende meines Bachelorstudiums, arbeite neben dem Studium 20h und habe noch fünf Prüfungsleistungen zu absolvieren. Und da ich noch keine Hausarbeit in Eigenregie geschrieben habe, würde ich mich darüber freuen, die Möglichkeit zu haben, nochmal eine Hausarbeit wenn möglich in einem Modul mit Einführung in das wissenschaftliche Arbeiten zu schreiben, um diesen Prozess einmal als Ganzes eigenständig durchlaufen zu sein. Dazu muss/möchte ich im kommenden Sommersemester 27 Introduction to Game Theory machen, um das englischsprachige Modul absolviert zu haben, sowie das zweite Pflichtmodul Nachhaltigkeitsschwerpunkt. Die übrigen drei Module wären... Was hatte ich denn da? Die zwei Wahlpflichtmodule aus dem Bereich Finance, Accounting, Controlling, Taxation, sowie ein Modul aus dem Bereich wirtschaftspolitische Fragen. Dabei wäre mir sehr geholfen, wenn die Module eher morgens oder nachmittags wären, da ich zwischenzeitlich vier bis fünf Stunden arbeiten muss und Module im Bereich Vormittag diese Planung deutlich erschweren würden. Mit freundlichen Grüßen und das war's."
+  },
+  {
+    "id": "P02",
+    "interview": "I02",
+    "plan": 2,
+    "fachsemester": 1,
+    "cp": 0,
+    "schwerpunkte": [
+      "SP 1",
+      "SP 3"
+    ],
+    "bestanden": [],
+    "arbeitszeiten": [
+      [
+        "Mon",
+        "08:00",
+        "15:00"
+      ],
+      [
+        "Tue",
+        "08:00",
+        "15:00"
+      ],
+      [
+        "Wed",
+        "08:00",
+        "15:00"
+      ]
+    ],
+    "annahmen": [
+      "Arbeit Mo–Mi je 6–7 h, angenommen 08–15 Uhr"
+    ],
+    "fehlende_angaben": [],
+    "gold_kurse": [
+      "C09",
+      "C08",
+      "C10",
+      "C04"
+    ],
+    "experte": "ID-01",
+    "gold_hinweis": "Erst Grundlagenmodule, 60 CP nötig vor Schwerpunkt. Mehr Module mit den Zeitwünschen kaum möglich.",
+    "nachricht": "Ich brauche für das nächste Semester einen gut strukturierten Stundenplan. Achte darauf das sich keine Veranstaltungen überschneiden und die Veranstaltungen nicht alle an vielen unterschiedlichen Tagen sind. Außerdem versuche Veranstaltungen herauszusuchen die bis spätestens 16 Uhr gehen"
+  },
+  {
+    "id": "P03",
+    "interview": "I03",
+    "plan": 3,
+    "fachsemester": 5,
+    "cp": 132,
+    "schwerpunkte": [
+      "SP 1",
+      "SP 4"
+    ],
+    "bestanden": null,
+    "arbeitszeiten": [],
+    "annahmen": [
+      "Nebenjob flexibel, keine festen Arbeitszeiten"
+    ],
+    "fehlende_angaben": [
+      "Welches Grundlagenmodul noch fehlt",
+      "Für welchen Schwerpunkt das Wahlmodul sein soll"
+    ],
+    "gold_kurse": [
+      "C34",
+      "C16"
+    ],
+    "gold_extern": [
+      "Gutes tun – Credits sammeln (B25)",
+      "Sprachkurs (B25)"
+    ],
+    "experte": "ID-01",
+    "gold_hinweis": "Konkret nachfragen, welches Grundlagenmodul fehlt und für welchen Schwerpunkt das Wahlmodul ist.",
+    "nachricht": "Dieses Semester muss ich noch ein Grundlagenmodul absolvieren und darüber hinaus ein Wahlmodul für einen meiner Schwerpunkte sowie zwei Schlüsselkompetenzen. Ich hätte gerne eine gute Übersicht welche Möglichkeiten es gibt, was ich mir als Schlüsselkompetenz anrechnen lassen kann und welche Module es gibt. Zeitlich sollten die Module gerne so liegen, dass ich nicht jeden Tag in die Uni muss, aber auch die Tage an der Uni nicht zu lang werden. Außerdem wäre es praktisch, wenn die Klausurtermine nicht zu nah beieinander liegen."
+  },
+  {
+    "id": "P04",
+    "interview": "I04",
+    "plan": 4,
+    "fachsemester": 1,
+    "cp": 0,
+    "schwerpunkte": [
+      "SP 2"
+    ],
+    "bestanden": [],
+    "arbeitszeiten": [],
+    "annahmen": [
+      "Minijob ohne feste Zeiten",
+      "Wunsch: nur Mo und Do bis 16 Uhr an der Uni"
+    ],
+    "fehlende_angaben": [],
+    "gold_kurse": [
+      "C11",
+      "C08",
+      "C09",
+      "C01"
+    ],
+    "experte": "ID-02",
+    "gold_hinweis": "Erst Grundlagen, Mathe priorisieren. 5 Module auf 2 Tage bis 16 Uhr nicht möglich.",
+    "nachricht": "Okay, dann wären meine Sachen, dass ich montags und donnerstags bis 16 Uhr zum Beispiel nur Uni habe, dann dass sich meine Module an meinen Interessen orientieren würden – und meine Interessen liegen sehr, sehr stark am Kapitalmarkt, wie sich Kapitalmärkte verhalten, was da alles zu beachten ist, Marktpsychologie und solche ganzen Sachen –, dann dass meine Schwäche Mathematik ist, dass ich für Mathematik lange brauche und mehr Zeit aufwenden muss, ja."
+  },
+  {
+    "id": "P05",
+    "interview": "I05",
+    "plan": 5,
+    "fachsemester": 5,
+    "cp": 102,
+    "schwerpunkte": [
+      "SP 1",
+      "SP 4"
+    ],
+    "bestanden": [
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "B13",
+      "B14",
+      "B15",
+      "B16",
+      "B17"
+    ],
+    "arbeitszeiten": [
+      [
+        "Mon",
+        "08:00",
+        "15:00"
+      ],
+      [
+        "Wed",
+        "08:00",
+        "15:00"
+      ],
+      [
+        "Fri",
+        "08:00",
+        "15:00"
+      ]
+    ],
+    "annahmen": [
+      "Bestanden: alle Grundlagen, B16, B17 (Person sucht Wahlpflicht und/oder B16/B18 – B16 daher evtl. noch offen)",
+      "Arbeit Mo/Mi/Fr je ca. 7 h, angenommen 08–15 Uhr"
+    ],
+    "fehlende_angaben": [],
+    "gold_kurse": [
+      "C26",
+      "C34",
+      "C17",
+      "C23"
+    ],
+    "gold_optional": [
+      "C49"
+    ],
+    "experte": "ID-02",
+    "gold_hinweis": "Uni Di und Do; ein Tutorium nur freitags; zwei Blockveranstaltungen brauchen Urlaub.",
+    "nachricht": "Ich möchte mein nächstes Semester planen und brauche dafür noch ca. 4/5 Module aus dem Wahlpflichtbereich und/oder B18/B16. Am liebsten wäre mir eine Mischung aus Seminaren und Vorlesungen, bei denen die Prüfungsleistung nicht nur aus Klausuren, sondern auch aus Vorträgen oder Hausarbeiten besteht. Außerdem wünsche ich mir einen kompakten Stundenplan, bei dem die Veranstaltungen möglichst auf zwei bis drei Wochentage gebündelt sind, damit ich nebenbei noch 20 Stunden als Werkstudent arbeiten kann."
+  },
+  {
+    "id": "P06",
+    "interview": "I06",
+    "plan": 6,
+    "fachsemester": 5,
+    "cp": 120,
+    "schwerpunkte": [
+      "SP 1",
+      "SP 5"
+    ],
+    "bestanden": [
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "B13",
+      "B14",
+      "B15",
+      "B16",
+      "B17",
+      "B18"
+    ],
+    "arbeitszeiten": [],
+    "annahmen": [
+      "ReWe II (B5) als letztes offenes Grundlagenmodul laut Expertenplan",
+      "Arbeitstage nicht bekannt"
+    ],
+    "fehlende_angaben": [
+      "An welchen Tagen und zu welchen Zeiten die Werkstudententätigkeit liegt"
+    ],
+    "gold_kurse": [
+      "C26",
+      "C34",
+      "C18",
+      "C25",
+      "C06"
+    ],
+    "experte": "ID-02",
+    "gold_hinweis": "Donnerstag ganzer Unitag, sonst Mo-Nachmittag und Di-Vormittag; Klausuren mit gutem Abstand.",
+    "nachricht": "Mir ist wichtig, dass die Veranstaltungen zeitlich mit meiner Werkstudententätigkeit vereinbar sind. Zwischen den Klausuren sollte ausreichend Lernzeit liegen. Zudem wünsche ich mir eine sinnvolle Zusammenstellung der Module, sodass der Lernaufwand möglichst gleichmäßig verteilt ist."
+  },
+  {
+    "id": "P07",
+    "interview": "I07",
+    "plan": 7,
+    "fachsemester": 5,
+    "cp": 108,
+    "schwerpunkte": [
+      "SP 2",
+      "SP 1"
+    ],
+    "bestanden": [
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "B13",
+      "B14",
+      "B15",
+      "B16",
+      "B17",
+      "B18"
+    ],
+    "arbeitszeiten": [],
+    "annahmen": [
+      "Bestandene Module geschätzt",
+      "Arbeitstage und Pendeltage nicht bekannt"
+    ],
+    "fehlende_angaben": [
+      "An welchen Tagen gearbeitet und gependelt wird"
+    ],
+    "gold_kurse": [
+      "C38",
+      "C27",
+      "C31",
+      "C39"
+    ],
+    "experte": "ID-02",
+    "gold_hinweis": "Nur dienstags Präsenz plus Block am Semesterende; Wertpapiermanagement abends online.",
+    "nachricht": "Mir ist wichtig, dass mein Stundenplan mit meiner Arbeit, aber auch mit dem Pendeln in meine Heimatstadt zusammenpasst. Es wäre von Vorteil, wenn ich möglichst viele freie Tage hätte, um meiner Arbeit nachzugehen und genügend Lernzeit zu haben. Ich kann besser lernen, wenn ich Präsenzveranstaltungen besuchen kann, und wünsche mir diese deshalb vermehrt."
+  },
+  {
+    "id": "P08",
+    "interview": "I01",
+    "plan": 8,
+    "fachsemester": 5,
+    "cp": 120,
+    "schwerpunkte": [
+      "SP 2",
+      "SP 4"
+    ],
+    "bestanden": [
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "B13",
+      "B14",
+      "B15",
+      "B16",
+      "B17",
+      "B19/20 SP2 P1",
+      "B21/22 SP2 P2",
+      "B19/20 SP4 P1"
+    ],
+    "arbeitszeiten": [],
+    "annahmen": [
+      "Bestandene Module aus der Nachricht abgeleitet (offen: NW P2, 2x FACT-Wahlpflicht, B18, ein fünftes Modul)",
+      "Arbeit 4 Tage à 5 h, Tage und Zeiten nicht festgelegt; Person möchte Kurse morgens oder nachmittags"
+    ],
+    "fehlende_angaben": [
+      "Für welches Modul Introduction to Game Theory gebraucht wird / welche fünfte Prüfung offen ist",
+      "An welchen Tagen und zu welchen Zeiten gearbeitet wird"
+    ],
+    "gold_kurse": [
+      "C38",
+      "C37",
+      "C23",
+      "C17"
+    ],
+    "experte": "ID-03",
+    "gold_hinweis": "Dienstag langer Unitag; FACT-Zuordnung und B18-Prüfungsform bestätigen lassen; Public Economics evtl. Englischanforderung.",
+    "nachricht": "Hätte ich gesagt, gerade jetzt mit diesem Semester irgendwie: Sehr geehrte Frau, sehr geehrte Frau/Herr XY, ich befinde mich am Ende meines Bachelorstudiums, arbeite neben dem Studium 20h und habe noch fünf Prüfungsleistungen zu absolvieren. Und da ich noch keine Hausarbeit in Eigenregie geschrieben habe, würde ich mich darüber freuen, die Möglichkeit zu haben, nochmal eine Hausarbeit wenn möglich in einem Modul mit Einführung in das wissenschaftliche Arbeiten zu schreiben, um diesen Prozess einmal als Ganzes eigenständig durchlaufen zu sein. Dazu muss/möchte ich im kommenden Sommersemester 27 Introduction to Game Theory machen, um das englischsprachige Modul absolviert zu haben, sowie das zweite Pflichtmodul Nachhaltigkeitsschwerpunkt. Die übrigen drei Module wären... Was hatte ich denn da? Die zwei Wahlpflichtmodule aus dem Bereich Finance, Accounting, Controlling, Taxation, sowie ein Modul aus dem Bereich wirtschaftspolitische Fragen. Dabei wäre mir sehr geholfen, wenn die Module eher morgens oder nachmittags wären, da ich zwischenzeitlich vier bis fünf Stunden arbeiten muss und Module im Bereich Vormittag diese Planung deutlich erschweren würden. Mit freundlichen Grüßen und das war's."
+  },
+  {
+    "id": "P09",
+    "interview": "I05",
+    "plan": 9,
+    "fachsemester": 5,
+    "cp": 102,
+    "schwerpunkte": [
+      "SP 1",
+      "SP 4"
+    ],
+    "bestanden": [
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "B13",
+      "B14",
+      "B15",
+      "B16",
+      "B17"
+    ],
+    "arbeitszeiten": [
+      [
+        "Mon",
+        "08:00",
+        "15:00"
+      ],
+      [
+        "Wed",
+        "08:00",
+        "15:00"
+      ],
+      [
+        "Fri",
+        "08:00",
+        "15:00"
+      ]
+    ],
+    "annahmen": [
+      "wie P05"
+    ],
+    "fehlende_angaben": [],
+    "gold_kurse": [
+      "C27",
+      "C32",
+      "C23",
+      "C26"
+    ],
+    "experte": "ID-03",
+    "gold_hinweis": "Zwei Klausuren, dazu schriftliche Ausarbeitungen und Präsentationen.",
+    "nachricht": "Ich möchte mein nächstes Semester planen und brauche dafür noch ca. 4/5 Module aus dem Wahlpflichtbereich und/oder B18/B16. Am liebsten wäre mir eine Mischung aus Seminaren und Vorlesungen, bei denen die Prüfungsleistung nicht nur aus Klausuren, sondern auch aus Vortägen oder Hausarbeiten besteht. Außerdem wünsche ich mir einen kompakten Stundenplan, bei dem die Veranstaltungen möglichst auf zwei bis drei Wochentage gebündelt sind, damit ich nebenbei noch 20 Stunden als Werkstudent arbeiten kann."
+  },
+  {
+    "id": "P10",
+    "interview": "I03",
+    "plan": 10,
+    "fachsemester": 5,
+    "cp": 132,
+    "schwerpunkte": [
+      "SP 1",
+      "SP 4"
+    ],
+    "bestanden": null,
+    "arbeitszeiten": [],
+    "annahmen": [
+      "wie P03"
+    ],
+    "fehlende_angaben": [
+      "wie P03"
+    ],
+    "gold_kurse": [
+      "C10",
+      "C45",
+      "C28"
+    ],
+    "gold_extern": [
+      "Sprachkurs (B25)"
+    ],
+    "experte": "ID-03",
+    "gold_hinweis": "Sprachkurs als Schlüsselkompetenz anrechenbar; Blockveranstaltung reduziert Unitage.",
+    "nachricht": "Dieses Semester muss ich noch ein Grundlagenmodul absolvieren und darüber hinaus ein Wahlmodul für einen meiner Schwerpunkte sowie zwei Schlüsselkompetenzen. Ich hätte gerne eine gute Übersicht welche Möglichkeiten es gibt, was ich mir als Schlüsselkompetenz anrechnen lassen kann und welche Module es gibt. Zeitlich sollten die Module gerne so liegen, dass ich nicht jeden Tag in die Uni muss, aber auch die Tage an der Uni nicht zu lang werden. Außerdem wäre es praktisch, wenn die Klausurtermine nicht zu nah beieinander liegen."
+  }
+]
