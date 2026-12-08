@@ -176,3 +176,28 @@ Die wirksamen Bausteine werden zu P* kombiniert und in den Prototyp übernommen 
 #### P* nach drei Wiederholungen
 
 - P* bleibt B0 + Prüfreihenfolge + verbindliche Regeln + Rückfrage-Pflicht. Die Begründung von 19:20 („H1 zeigt die beste Tendenz“) gilt nicht mehr: H1 zeigt keinen Unterschied. Neue Begründung: Kein Baustein schadet; H2 und H3 zeigen kleine Tendenzen in die erwartete Richtung; die Prüfreihenfolge entspricht der Reihenfolge, in der der Code prüft. Ein Test von P* als Ganzes steht aus.
+
+### 08.12.2026 21:31 · automatischer Eintrag · Persona-Vergleich · `runs/persona_20261208_211040`
+
+- Modell gemini-3.5-flash-lite, Ziel-CP 30, 42 Aufrufe, 2 fehlgeschlagen. Notiz: Ersatz für blinden Nutzertest, zeitlich nicht möglich
+- Ergebnis: siehe `runs/persona_20261208_211040/zusammenfassung.md`
+
+### 08.12.2026 21:45 · Messfehler beim CP-Zählen behoben, Persona-Vergleich neu ausgewertet
+
+- Befund: Das Modell schreibt den Modulcode teils mit Zusatz, z. B. „B15 (6 CP)“ (wie bei K2 um 19:10). `persona_vergleich.py` und die App (`llm.py`) haben die CP mit diesem Code nachgeschlagen; solche Kurse zählten deshalb mit 0 CP. Betroffen: die Zusammenfassung des Persona-Vergleichs von 21:31 und die CP-Anzeige samt Warnung in der App, also auch der Nutzertest gegen 20:50 („P* 12 statt 24 CP“). Ob die Beobachtung dort ganz oder teilweise auf diesen Fehler zurückgeht, lässt sich nicht mehr prüfen, weil die App ihre Antworten nicht speichert.
+- Korrektur: `normalisiere_modul()` in `llm.py` (die App entfernt den Zusatz vor der Prüfung) und in `persona_vergleich.py`. Neu berechnet aus den unveränderten Antworten mit `python3 persona_vergleich.py --auswerten runs/persona_20261208_211040` → `kennzahlen_neu.csv`, `zusammenfassung_neu.md` (Abgleich mit einer zweiten Berechnung: identisch). Die Hauptstudie ist nicht betroffen; dort ist die Normalisierung seit 19:10 aktiv, und die CP gehen in K1–K8 nicht ein.
+
+#### Ergebnis Persona-Vergleich (neu berechnet; P* 21, B0 19 auswertbare Pläne)
+
+| Kennzahl | P* | B0 |
+|---|---|---|
+| CP im Plan (Mittel) | 21,7 | 21,2 |
+| Plan im CP-Ziel 30 ± 6 | 57 % | 53 % |
+| Überschneidungen regelmäßiger Termine (Mittel) | 0,2 | 0,3 |
+| Einzel-/Blocktermin-Konflikte (Mittel) | 0,0 | 0,1 |
+| Plan berührt Arbeitstag oder freien Tag | 0 % | 0 % |
+| Wochenstunden passen ins Fenster 7–17 Uhr | 100 % | 100 % |
+| Rückfragen | 0 | 0 |
+
+- Deutung: Nach Vorfilter und Code-Prüfung liefern P* und B0 praktisch gleiche Pläne. Beide verfehlen das angenommene Ziel von 30 CP im Mittel um etwa 8 CP. Kein Plan belegt einen Arbeitstag, die Wochenstunden passen immer. Das stützt die Aussage, dass im Prototyp der Code die Regeltreue sichert und der Prompt nur wenig ändert.
+- HU (Nutzende bevorzugen P*) bleibt offen: Es gibt keine Bewertungen durch Menschen außer dem einen Test.
