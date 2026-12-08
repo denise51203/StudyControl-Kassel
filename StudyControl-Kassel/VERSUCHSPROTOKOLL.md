@@ -201,3 +201,10 @@ Die wirksamen Bausteine werden zu P* kombiniert und in den Prototyp übernommen 
 
 - Deutung: Nach Vorfilter und Code-Prüfung liefern P* und B0 praktisch gleiche Pläne. Beide verfehlen das angenommene Ziel von 30 CP im Mittel um etwa 8 CP. Kein Plan belegt einen Arbeitstag, die Wochenstunden passen immer. Das stützt die Aussage, dass im Prototyp der Code die Regeltreue sichert und der Prompt nur wenig ändert.
 - HU (Nutzende bevorzugen P*) bleibt offen: Es gibt keine Bewertungen durch Menschen außer dem einen Test.
+
+### 08.12.2026 22:00 · Prototyp: Wochenplan und Kalender-Export
+
+- Neu `kalender.py`; in der App je Planvariante ein aufklappbarer Wochenplan (regelmäßige Termine nach Tag und Uhrzeit, darunter Einzel- und Blocktermine) und der Button „In den Kalender exportieren (.ics)“.
+- Die .ics-Datei enthält jeden Termin der Pflichtgruppen und des gewählten Tutoriums einzeln mit Raum sowie die Klausurtermine aus dem Katalog. Vorlesungsfreie Tage sind nicht herausgerechnet (Hinweis in der App).
+- Anlass: Kalender-Export und Wochenraster gab es in der früheren HTML-Demo (Änderungsprotokoll HTML-Version 0, 05.12.2026) und sie stehen auf der Prototyp-Folie; im Streamlit-Prototyp fehlten sie bisher.
+- Geprüft: Testplan mit 3 Kursen → 60 Termine; die Datei lässt sich mit einer iCalendar-Bibliothek fehlerfrei einlesen; App-Test ohne Fehler. Hauptstudie und Persona-Vergleich sind nicht betroffen.

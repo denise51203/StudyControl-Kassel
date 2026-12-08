@@ -13,6 +13,7 @@ from pathlib import Path
 import streamlit as st
 
 from arbeitszeit import freie_stunden
+from kalender import kalender_ics, wochenplan
 from llm import erstelle_plan
 from planer import Profil, lade_katalog
 
@@ -244,7 +245,8 @@ def zeige_plan(antwort, k):
         st.info(f"Rückfrage: {frage}")
     varianten = antwort.get("varianten", [])
     genutzte_quellen = set()
-    for tab, v in zip(st.tabs([v.get("titel", f"Variante {i + 1}") for i, v in enumerate(varianten)]), varianten):
+    for nr, (tab, v) in enumerate(zip(st.tabs([v.get("titel", f"Variante {i + 1}") for i, v in enumerate(varianten)]),
+                                      varianten)):
         with tab:
             zeilen = []
             for kk in v["kurse"]:
@@ -282,6 +284,16 @@ def zeige_plan(antwort, k):
                 st.caption(f"Vom System entfernt (nicht im Katalog oder nicht zulässig): {', '.join(map(str, p['entfernt']))}")
             for h in v.get("hinweise", []):
                 st.write(f"- {h}")
+            if v["kurse"]:
+                with st.expander("Wochenplan"):
+                    st.dataframe(wochenplan(v["kurse"], katalog), width="stretch", hide_index=True)
+                    st.caption("Tutorium: die erste Gruppe ohne Überschneidung. Einzel- und Blocktermine stehen unten.")
+                titel = v.get("titel") or f"Variante {nr + 1}"
+                st.download_button("In den Kalender exportieren (.ics)", kalender_ics(v["kurse"], katalog, f"StudyControl – {titel}"),
+                                   file_name=f"StudyControl_{k}_{nr + 1}.ics".replace(" ", "_"), mime="text/calendar",
+                                   key=f"ics_{k}_{nr}")
+                st.caption("Alle Termine einzeln mit Raum, dazu die Klausurtermine. Vorlesungsfreie Tage "
+                           "(z. B. über Weihnachten) sind nicht herausgerechnet; bitte im eCampus prüfen.")
     for n in antwort.get("nicht_erfuellbar", []):
         st.warning(f"Nicht erfüllbar: {n.get('wunsch', '')}. Stattdessen: {n.get('alternative', '')}")
     for h in antwort.get("allgemeine_hinweise") or []:
