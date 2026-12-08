@@ -92,6 +92,14 @@ def lies_json(text):
 
 # ---------------------------------------------------------------- Prüfen
 
+def normalisiere_modul(modul):
+    """Modulcode ohne Zusatz wie „(6 CP)“. Ergänzt am 08.12.2026 nach dem Persona-Vergleich: Das Modell schreibt
+    den Code teils mit CP-Angabe; ohne Normalisierung zählte die App solche Kurse mit 0 CP."""
+    if not isinstance(modul, str):
+        return modul
+    return re.sub(r"\s*\([^)]*\)\s*$", "", modul).strip()
+
+
 def pruefe_antwort(antwort, profil, katalog, kandidaten_ids):
     """Prüft jede Variante mit der Logik aus planer.py und hängt die Ergebnisse an.
 
@@ -107,6 +115,7 @@ def pruefe_antwort(antwort, profil, katalog, kandidaten_ids):
             if kid not in kandidaten_ids:
                 pruefung["entfernt"].append(kid)
                 continue
+            k["modul"] = normalisiere_modul(k.get("modul"))
             codes = [cm["code"] for cm in kurse[kid]["counts_for_modules"]]
             if k.get("modul") not in codes:
                 pruefung["falsches_modul"].append(f"{kid}: {k.get('modul')} (möglich: {', '.join(codes)})")
