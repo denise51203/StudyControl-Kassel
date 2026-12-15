@@ -11,6 +11,9 @@ danach automatisch zum Tab „KI-Vorschlag“.
 Änderungen gegenüber der Hauptstudie (nach der Studie ergänzt, nicht getestet):
 - Chat: beantwortet Fragen zu Plan, Prüfungsordnung und Katalog, ändert den Plan nicht.
 - Wunschmodule: werden eingeplant und um weitere passende Module ergänzt (bisher: nur diese planen).
+- Ohne CP-Ziel plant der Planer etwa 30 CP (Richtwert Vollzeitsemester).
+- Wöchentliche Überschneidungen: das Modell korrigiert einmal mit den Befunden des Codes; bleibt eine
+  Überschneidung, nimmt der Code die betroffenen Kurse heraus. Gilt nicht im Testmodus (?test=1).
 Prompt P*, Vorfilter und Prüfung durch den Code sind unverändert.
 """
 import csv
@@ -25,8 +28,8 @@ import streamlit as st
 
 from arbeitszeit import freie_stunden
 from kalender import kalender_ics, wochenplan
-from llm import BASIS_URL, _einstellung, erstelle_plan, rufe_modell
-from planer import Profil, lade_katalog
+from llm import BASIS_URL, _einstellung, baue_prompt, erstelle_plan, lies_json, pruefe_antwort, rufe_modell
+from planer import Profil, lade_katalog, pruefe_plan
 
 VARIANTE = "P_stern"   # B0 + Prüfreihenfolge (H1) + verbindliche Regeln (H2) + Rückfrage-Pflicht (H3)
 VERGLEICH = "B0_app"   # nur im Testmodus (…/?test=1): Basislinie B0 zum blinden Vergleich mit P*
@@ -332,6 +335,72 @@ def fehlende_felder():
     return felder
 
 
+def harte_konflikte(antwort):
+    """Regelmäßige (wöchentliche/14-tägliche) Überschneidungen je Variante; Einzel- und Blocktermine zählen nicht."""
+    return {i: v["pruefung"]["konflikte"] for i, v in enumerate(antwort.get("varianten", []))
+            if v["pruefung"]["konflikte"]}
+
+
+def fuer_modell(antwort):
+    """Vorschlag ohne die Prüffelder des Codes, so wie das Modell ihn geliefert hat."""
+    return {"zusammenfassung": antwort.get("zusammenfassung"), "rueckfragen": antwort.get("rueckfragen", []),
+            "varianten": [{"titel": v.get("titel"), "hinweise": v.get("hinweise", []),
+                           "kurse": [{f: k.get(f) for f in ("kurs_id", "modul", "begruendung", "quellen")}
+                                     for k in v["kurse"]]} for v in antwort.get("varianten", [])],
+            "nicht_erfuellbar": antwort.get("nicht_erfuellbar", []),
+            "allgemeine_hinweise": antwort.get("allgemeine_hinweise", [])}
+
+
+def korrigiere(antwort, variante, profil, text, zusatz, werte):
+    """Nach der Studie ergänzt: Wöchentliche Überschneidungen werden nicht mehr vorgeschlagen.
+
+    Schritt 1: Das Modell bekommt die vom Code gefundenen Überschneidungen und korrigiert einmal.
+    Schritt 2: Bleibt eine Überschneidung, nimmt der Code die betroffenen Kurse heraus (Wunschmodule zuletzt).
+    Überschneidungen nur bei Einzel- oder Blockterminen bleiben erlaubt und werden weiter als Hinweis gezeigt."""
+    system, user, ids = baue_prompt(variante, profil, text, katalog, fehlende_felder(), zusatz)
+    konflikte = harte_konflikte(antwort)
+    liste = "\n".join(f"- Variante „{antwort['varianten'][i].get('titel') or i + 1}“: {t}"
+                       for i, ts in konflikte.items() for t in ts)
+    korrektur = (
+        "\n\n## Korrektur nötig\nDer Code hat deinen Vorschlag geprüft. In diesen Varianten überschneiden sich "
+        "regelmäßige (wöchentliche oder 14-tägliche) Termine oder es passt keine Tutoriumsgruppe. Das ist nicht erlaubt:\n"
+        f"{liste}\nÜberschneidungen nur bei Einzel- oder Blockterminen sind erlaubt.\n"
+        "Gib den vollständigen Vorschlag im selben JSON-Format erneut aus. Ersetze in den betroffenen Varianten Kurse "
+        "durch andere aus der Kandidatenliste, sodass sich keine regelmäßigen Termine mehr überschneiden, auch nicht "
+        "mit Arbeitszeiten. Ändere die übrigen Varianten nicht.\n\nDein bisheriger Vorschlag:\n"
+        + json.dumps(fuer_modell(antwort), ensure_ascii=False))
+    try:
+        neu = lies_json(rufe_modell(system, user + korrektur, werte, versuche=VERSUCHE_APP))
+    except Exception:  # noqa: BLE001  Korrektur ist ein Zusatz; ohne Antwort greift Schritt 2
+        neu = None
+    if neu and neu.get("varianten"):
+        neu = pruefe_antwort(neu, profil, katalog, ids)
+        if sum(map(len, harte_konflikte(neu).values())) <= sum(map(len, konflikte.values())):
+            antwort = neu
+    return entschaerfe(antwort, profil, ids)
+
+
+def entschaerfe(antwort, profil, ids):
+    """Nimmt Kurse heraus, bis keine regelmäßige Überschneidung mehr bleibt. Wunschmodule werden zuerst eingeplant."""
+    wunsch_plan = st.session_state.get("wunsch_beim_planen", [])
+    herausgenommen = {}
+    schon_entfernt = {nr: v["pruefung"]["entfernt"] for nr, v in enumerate(antwort.get("varianten", []))}
+    for nr, v in enumerate(antwort.get("varianten", [])):
+        if not v["pruefung"]["konflikte"]:
+            continue
+        behalten, raus = [], []
+        for k in sorted(v["kurse"], key=lambda k: k.get("modul") not in wunsch_plan):
+            probe = [x["kurs_id"] for x in behalten] + [k["kurs_id"]]
+            (raus if pruefe_plan(probe, profil, katalog)[1] else behalten).append(k)
+        v["kurse"] = [k for k in v["kurse"] if k in behalten]
+        herausgenommen[nr] = [k["name"] for k in raus]
+    antwort = pruefe_antwort(antwort, profil, katalog, ids)
+    for nr, v in enumerate(antwort.get("varianten", [])):
+        v["pruefung"]["wegen_ueberschneidung_entfernt"] = herausgenommen.get(nr, [])
+        v["pruefung"]["entfernt"] = schon_entfernt.get(nr, []) + v["pruefung"]["entfernt"]
+    return antwort
+
+
 def anfragen(text):
     st.session_state["anfragen"] = st.session_state.get("anfragen", 0) + 1
     ganztags = [(TAGE[t], "00:00", "23:59") for t in dict.fromkeys(arbeitstage + freie_tage)]
@@ -390,6 +459,10 @@ def anfragen(text):
                 status.update(label=f"{name}: kein Ergebnis", state="error", expanded=False)
             else:
                 st.write(":material/rule: Plan prüfen")
+                if not TESTMODUS and harte_konflikte(ergebnis):   # Testmodus bleibt wie in der Studie
+                    st.write(":material/build: Wöchentliche Überschneidung gefunden – Modell korrigiert den Plan …")
+                    ergebnis = korrigiere(ergebnis, variante, profil, text, zusatz, werte)
+                    st.write(":material/check: Überschneidungen beseitigt")
                 status.update(label=f"{name} erstellt und geprüft", state="complete", expanded=False)
         st.session_state["antworten"][variante] = ergebnis
     st.session_state["letzte_nachricht"] = text
@@ -577,6 +650,9 @@ def zeige_plan(antwort, k):
                 st.write(":material/event: **Klausurtermine:** " + " · ".join(p["klausuren"]))
             if p["ohne_klausurtermin"]:
                 st.caption("Klausurtermin noch nicht bekannt: " + ", ".join(p["ohne_klausurtermin"]))
+            if p.get("wegen_ueberschneidung_entfernt"):
+                st.info("Wegen wöchentlicher Überschneidung nicht eingeplant: "
+                        + ", ".join(p["wegen_ueberschneidung_entfernt"]), icon=":material/event_busy:")
             if p["entfernt"]:
                 st.caption(f":material/block: Vom System entfernt (nicht im Katalog oder nicht zulässig): "
                            f"{', '.join(map(str, p['entfernt']))}")
@@ -698,6 +774,7 @@ def plan_fuer_chat():
                 "ueberschneidungen": p["konflikte"], "einzeltermin_konflikte": p["einzeltermin_konflikte"],
                 "klausuren": p["klausuren"], "klausuren_dicht": p["klausur_warnungen"],
                 "klausurtermin_unbekannt": p["ohne_klausurtermin"], "vom_system_entfernt": p["entfernt"],
+                "wegen_ueberschneidung_entfernt": p.get("wegen_ueberschneidung_entfernt", []),
                 "hinweise": var.get("hinweise")})
         teile.append(f"{name}:\n" + json.dumps(daten_plan, ensure_ascii=False))
     return "\n\n".join(teile)
