@@ -171,7 +171,10 @@ RICHTWERT_CP = 30   # 180 CP in sechs Semestern (PO-1, PO-2): Richtwert, wenn ke
 pflicht = [c for c in MODULE if " " not in c]                      # B1–B18, B25 ohne Schwerpunktmodule
 sp_module = [c for c in MODULE if " " in c]
 grundlagen = [c for c in pflicht if int(c[1:]) <= 15]                # B1–B15: Pflichtmodule der Grundlagen
-aufbau = [c for c in pflicht if int(c[1:]) > 15]                     # B16–B18, B25: parallel zu den Schwerpunkten
+aufbau = [c for c in pflicht if 15 < int(c[1:]) < 25]                # B16–B18: parallel zu den Schwerpunkten
+SK = "B25"                                                          # Schlüsselkompetenzen, 12 CP, als CP-Stand abgefragt
+sp_pflicht = [c for c in sp_module if not c.endswith(" W")]          # B19–B22: Pflichtmodule der Schwerpunkte
+CREDITS = {m["code"]: m["credits"] for m in katalog["modules"]}
 
 
 def sp_von(code):
@@ -188,15 +191,11 @@ with mitte:
 
     with st.container(border=True):
         st.markdown("#### :material/school: Dein Studium")
-        c1, c2, c3 = st.columns(3)
+        c1, c3 = st.columns(2)
         fachsemester = c1.number_input(
             "Fachsemester", min_value=1, max_value=12, value=1,
             help="In welchem Fachsemester bist du im Wintersemester 2026/27? Das Studium beginnt immer im Winter, "
                  "das 1., 3. und 5. Semester liegen also im Winter.")
-        cp = c2.number_input(
-            "Bisher erreichte CP", min_value=0, max_value=180, value=0, step=3,
-            help="Alle Credits, die du bisher insgesamt bestanden hast (siehe Notenspiegel im eCampus). "
-                 "Insgesamt sind es 180 CP.")
         ziel_cp = c3.number_input(
             "CP-Ziel (0 = ca. 30 CP)", min_value=0, max_value=60, value=0, step=3,
             help="Wie viele Credits willst du dieses Semester ungefähr schaffen? Ein Modul hat meist 6 CP. "
@@ -208,16 +207,21 @@ with mitte:
                  "Module der anderen Schwerpunkte aus und der Planer schlägt nur noch Module deiner Schwerpunkte vor. "
                  "Noch nicht entschieden? Dann leer lassen.")
     sp_sichtbar = [c for c in sp_module if not schwerpunkte or sp_von(c) in schwerpunkte]
+    sp_pflicht_sichtbar = [c for c in sp_pflicht if c in sp_sichtbar]
 
     with st.container(border=True):
         st.markdown("#### :material/task_alt: Bereits bestandene Module")
         st.caption("Tippe an, was du schon bestanden hast – diese Module werden nicht mehr eingeplant.")
         bestanden_unbekannt = st.checkbox(
             "Ich weiß nicht genau, welche Module ich bestanden habe",
-            help="Dann rechnet der Planer mit deiner CP-Zahl und fragt gezielt nach, statt einzelne Module "
-                 "auszuschließen.")
-        bestanden = []
-        if not bestanden_unbekannt:
+            help="Dann gibst du nur ungefähr deine CP an. Der Planer rechnet damit und fragt gezielt nach, statt "
+                 "einzelne Module auszuschließen.")
+        bestanden, teil_cp = [], {}            # teil_cp: Modulcode -> schon erreichte CP (Wahlpflicht, B25)
+        if bestanden_unbekannt:
+            cp = st.number_input(
+                "Ungefähr erreichte CP insgesamt", min_value=0, max_value=180, value=0, step=3,
+                help="Siehe Notenspiegel im eCampus. Insgesamt sind es 180 CP.")
+        else:
             if st.checkbox("Alle Grundlagenmodule (B1–B15) vollständig bestanden", key="alle_grundlagen",
                            help="Setze den Haken, wenn du alle 15 Grundlagenmodule (90 CP) bestanden hast. "
                                 "Dann musst du sie nicht einzeln antippen."):
@@ -228,19 +232,43 @@ with mitte:
                     format_func=modulname,
                     help="Tippe jedes Grundlagenmodul an, das du schon bestanden hast. Ab 60 CP aus B1–B15 darfst du "
                          "mit Aufbau- und Schwerpunktmodulen beginnen (PO-5).") or []
-            if st.checkbox("Alle Aufbaumodule (B16–B18, B25) vollständig bestanden", key="alle_aufbau",
-                           help="Setze den Haken, wenn du B16, B17, B18 und B25 Schlüsselkompetenzen komplett "
-                                "bestanden hast."):
+            if st.checkbox("Alle Aufbaumodule (B16–B18) vollständig bestanden", key="alle_aufbau",
+                           help="Setze den Haken, wenn du B16, B17 und B18 komplett bestanden hast. "
+                                "B25 Schlüsselkompetenzen fragen wir unten getrennt ab."):
                 bestanden += aufbau
             else:
                 bestanden += st.pills(
-                    "Bestandene Aufbaumodule (B16–B18, B25)", aufbau, selection_mode="multi", format_func=modulname,
-                    help="Aufbaumodule laufen parallel zu den Schwerpunkten. B16–B18 gehen ab 60 CP aus B1–B15 "
-                         "(PO-5), B25 hat diese Voraussetzung nicht.") or []
+                    "Bestandene Aufbaumodule (B16–B18)", aufbau, selection_mode="multi", format_func=modulname,
+                    help="Aufbaumodule laufen parallel zu den Schwerpunkten und gehen ab 60 CP aus B1–B15 "
+                         "(PO-5).") or []
             bestanden += st.pills(
-                "Bestandene Schwerpunktmodule (B19–B24)", sp_sichtbar, selection_mode="multi", format_func=modulname,
-                help="Je Schwerpunkt zwei Pflichtmodule und ein Wahlpflichtbereich. Angezeigt werden nur die Module "
-                     "deiner gewählten Schwerpunkte; ohne Auswahl alle.") or []
+                "Bestandene Pflichtmodule deiner Schwerpunkte (B19–B22)", sp_pflicht_sichtbar, selection_mode="multi",
+                format_func=modulname,
+                help="Je Schwerpunkt zwei Pflichtmodule mit je 6 CP. Angezeigt werden nur die Module deiner gewählten "
+                     "Schwerpunkte; ohne Auswahl alle. Den Wahlpflichtbereich gibst du darunter als CP an.") or []
+
+            st.markdown("**Wahlpflichtbereiche und Schlüsselkompetenzen (je 12 CP)**")
+            bereiche = [(f"B23/24 {sp} W", f"Wahlpflicht {sp}", f"wp_{sp}") for sp in schwerpunkte]
+            bereiche.append((SK, "B25 Schlüsselkompetenzen", "sk"))
+            for spalte, (code, titel, schluessel) in zip(st.columns(len(bereiche)), bereiche):
+                with spalte, st.container(border=True):
+                    st.markdown(f"**{titel}**")
+                    if st.checkbox("vollständig abgeschlossen (12 CP)", key=f"{schluessel}_fertig",
+                                   help="Setze den Haken, wenn du hier alle 12 CP erreicht hast."):
+                        bestanden.append(code)
+                        continue
+                    erreicht = st.number_input(
+                        "Davon schon erreicht (CP)", min_value=0, max_value=11, value=0, key=f"{schluessel}_cp",
+                        help="Credits, die du in diesem Bereich schon bestanden hast. Der Planer plant nur noch den "
+                             "Rest bis 12 CP ein.")
+                    if erreicht:
+                        teil_cp[code] = int(erreicht)
+            if not schwerpunkte:
+                st.caption(":material/info: Wähle oben deine Schwerpunkte, dann kannst du hier je Schwerpunkt den "
+                           "Wahlpflichtbereich angeben.")
+            cp = sum(CREDITS.get(c, 0) for c in bestanden) + sum(teil_cp.values())
+            st.metric("Bisher erreichte CP (automatisch berechnet)", f"{cp} von 180", border=True,
+                      help="Summe der Credits laut Prüfungsordnung für alle oben angegebenen Module und Bereiche.")
         st.caption(":material/info: Aufbau- und Schwerpunktmodule (B16–B24) gehen ab 60 CP aus B1–B15, auch wenn "
                    "noch nicht alle Grundlagen bestanden sind (PO-5). B25 hat diese Voraussetzung nicht.")
 
@@ -248,7 +276,7 @@ with mitte:
         st.markdown("#### :material/library_books: Deine Module in diesem Semester (optional)")
         wunsch = st.multiselect(
             "Welche Module willst du dieses Semester auf jeden Fall belegen?",
-            [c for c in grundlagen + aufbau + sp_sichtbar if c not in bestanden], format_func=modulname,
+            [c for c in grundlagen + aufbau + [SK] + sp_sichtbar if c not in bestanden], format_func=modulname,
             help="Der Planer plant diese Module fest ein und schlägt weitere passende vor, bis dein CP-Ziel "
                  "(ohne Angabe etwa 30 CP) erreicht ist. Leer lassen, wenn der Planer frei vorschlagen soll.")
 
@@ -437,6 +465,9 @@ def anfragen(text):
     else:
         zusatz.append(f"Gewünschter Umfang in diesem Semester: nicht angegeben; plane etwa {RICHTWERT_CP} CP "
                       "(Richtwert für ein Vollzeitsemester)")
+    if teil_cp:
+        zusatz.append("Teilweise erbracht, Modul noch offen: "
+                      + "; ".join(f"{modulname(c)}: {n} von 12 CP, noch {12 - n} CP offen" for c, n in teil_cp.items()))
     if wunsch:
         zusatz.append("Module, die die Person dieses Semester auf jeden Fall belegen will: "
                       + ", ".join(modulname(c) for c in wunsch)
@@ -758,6 +789,7 @@ def profil_fuer_chat():
               f"CP-Ziel dieses Semester: {int(ziel_cp) or f'nicht angegeben (Richtwert {RICHTWERT_CP} CP)'}",
               "Schwerpunkte: " + (", ".join(f"{s} {katalog['specializations'][s]}" for s in schwerpunkte) or "keine Angabe"),
               "Bestandene Module: " + ("unbekannt" if bestanden_unbekannt else (", ".join(bestanden) or "keine")),
+              "Teilweise erbracht: " + ("; ".join(f"{c}: {n} von 12 CP" for c, n in teil_cp.items()) or "–"),
               "Gewünschte Module: " + (", ".join(wunsch) or "keine Vorgabe"),
               f"Arbeit neben dem Studium: {arbeit_modus or 'keine Angabe'}"
               + (f", {int(wochenstunden)} Stunden pro Woche flexibel" if wochenstunden else ""),
