@@ -3,9 +3,15 @@
 Start lokal:  streamlit run app.py
 Einstellungen: .streamlit/secrets.toml (lokal) bzw. "Secrets" auf Streamlit Community Cloud,
 siehe .streamlit/secrets.toml.example. Aussehen: .streamlit/config.toml.
+
+Aufbau: Kennzahlen oben, Tabs „Angaben“, „KI-Vorschlag“, „Wochenplan“ und der Chat „Fragen an den Planer“.
+Planerstellung und Prüfung sind unverändert (erstelle_plan mit P*). Der Chat ist eine Erweiterung:
+er beantwortet Fragen zu Plan, Prüfungsordnung und Katalog, ändert den Plan aber nicht und wurde
+in der Hauptstudie nicht getestet.
 """
 import csv
 import html
+import json
 import random
 import re
 from datetime import datetime
@@ -15,12 +21,13 @@ import streamlit as st
 
 from arbeitszeit import freie_stunden
 from kalender import kalender_ics, wochenplan
-from llm import erstelle_plan
+from llm import BASIS_URL, _einstellung, erstelle_plan
 from planer import Profil, lade_katalog
 
 VARIANTE = "P_stern"   # B0 + Prüfreihenfolge (H1) + verbindliche Regeln (H2) + Rückfrage-Pflicht (H3)
 VERGLEICH = "B0_app"   # nur im Testmodus (…/?test=1): Basislinie B0 zum blinden Vergleich mit P*
 MAX_ANFRAGEN = 8  # je Sitzung, schont das kostenlose Kontingent
+MAX_CHAT = 10     # Chat-Nachrichten je Sitzung, ebenfalls wegen des kostenlosen Kontingents
 TAGE = {"Montag": "Mon", "Dienstag": "Tue", "Mittwoch": "Wed", "Donnerstag": "Thu", "Freitag": "Fri", "Samstag": "Sat"}
 KURZ = {"Montag": "Mo", "Dienstag": "Di", "Mittwoch": "Mi", "Donnerstag": "Do", "Freitag": "Fr", "Samstag": "Sa"}
 BASIS = Path(__file__).parent
@@ -87,6 +94,22 @@ def secrets():
     return werte
 
 
+def hat_schluessel(werte):
+    return bool(werte.get("LLM_API_KEY") or __import__("os").environ.get("LLM_API_KEY"))
+
+
+KEIN_SCHLUESSEL = ("Es ist kein API-Schlüssel hinterlegt. Bitte in den Secrets der App oder links unter "
+                   "„Eigenen API-Schlüssel verwenden“ eintragen.")
+
+
+def fehlertext(fehler):
+    status_code = getattr(fehler, "status_code", None)
+    if status_code in (429, 500, 502, 503, 504):
+        return ("Der KI-Dienst ist gerade überlastet oder das Kontingent ist erschöpft. Bitte in ein paar Minuten "
+                "erneut versuchen.")
+    return f"Der KI-Dienst hat nicht geantwortet ({type(fehler).__name__})."
+
+
 # ---------------------------------------------------------------- Seitenleiste
 
 with st.sidebar:
@@ -102,45 +125,48 @@ with st.sidebar:
                       help="Nur nötig, wenn das Kontingent des Projekts aufgebraucht ist. Kostenlos in Google AI Studio.")
 
 
-# ---------------------------------------------------------------- Formular (schmale Mittelspalte)
+# ---------------------------------------------------------------- Kopf mit Kennzahlen
 
-_, mitte, _ = st.columns([1, 3, 1])
+st.title("StudyControl")
+st.caption("B.Sc. Wirtschaftswissenschaften · Uni Kassel · PO 2020 · Wintersemester 2026/27")
+kopf = st.container()          # Kennzahlen werden am Ende befüllt, wenn der Plan feststeht
+
+tab_angaben, tab_vorschlag, tab_woche = st.tabs([":material/edit_note: Angaben", ":material/auto_awesome: KI-Vorschlag",
+                                                 ":material/calendar_view_week: Wochenplan"])
+
+
+# ---------------------------------------------------------------- Tab „Angaben“
+
+pflicht = [c for c in MODULE if " " not in c]                      # B1–B18, B25 ohne Schwerpunktmodule
+sp_module = [c for c in MODULE if " " in c]
+
+with tab_angaben:
+    _, mitte, _ = st.columns([1, 4, 1])
 with mitte:
-    st.title("StudyControl – Semesterplaner WiSe 2026/27")
     st.write("Fülle aus, was du weißt. Leere Felder sind erlaubt; der Planer fragt dann gezielt nach.")
 
     with st.container(border=True):
-        st.markdown("#### :material/school: Dein Studienstand")
-        c1, c2 = st.columns(2)
-        fachsemester = c1.number_input("Fachsemester", min_value=1, max_value=12, value=1)
-        cp = c2.number_input("Bisher erreichte CP", min_value=0, max_value=180, value=0, step=3)
-        schwerpunkte = st.multiselect("Schwerpunkte (höchstens zwei)", list(katalog["specializations"]),
-                                      format_func=lambda s: f"{s} {katalog['specializations'][s]}", max_selections=2)
-
-        pflicht = [c for c in MODULE if " " not in c]                      # B1–B25 ohne Schwerpunktmodule
-        sp_module = [c for c in MODULE if " " in c]
+        st.markdown("#### :material/task_alt: Bereits bestandene Module")
+        st.caption("Tippe an, was du schon bestanden hast – diese Module werden nicht mehr eingeplant.")
         bestanden_unbekannt = st.checkbox("Ich weiß nicht genau, welche Module ich bestanden habe")
         bestanden = []
         if not bestanden_unbekannt:
-            bestanden = st.multiselect("Bestandene Module", pflicht + sp_module, format_func=modulname)
+            bestanden = ((st.pills("Grundlagen- und Aufbaumodule", pflicht, selection_mode="multi",
+                                   format_func=modulname) or [])
+                         + (st.pills("Schwerpunktmodule", sp_module, selection_mode="multi",
+                                     format_func=modulname) or []))
 
     with st.container(border=True):
-        st.markdown("#### :material/flag: Deine Wünsche")
-        ziel_cp = st.number_input("Wie viele CP willst du dieses Semester ungefähr belegen? (0 = egal)", min_value=0,
-                                  max_value=60, value=0, step=3,
-                                  help="Ein Modul hat meist 6 CP; 30 CP entsprechen einem Vollzeitsemester.")
-        with st.expander("Bestimmte Module festlegen (optional)"):
-            wunsch = st.multiselect(
-                "Welche Module willst du dieses Semester belegen? (leer lassen = der Planer schlägt vor)",
-                [c for c in pflicht + sp_module if c not in bestanden], format_func=modulname,
-                help="Der Planer plant dann nur für diese Module.")
+        st.markdown("#### :material/library_books: Deine Module in diesem Semester (optional)")
+        wunsch = st.multiselect(
+            "Welche Module willst du dieses Semester belegen? (leer lassen = der Planer schlägt vor)",
+            [c for c in pflicht + sp_module if c not in bestanden], format_func=modulname,
+            help="Der Planer plant dann nur für diese Module.")
 
     with st.container(border=True):
-        st.markdown("#### :material/work: Arbeit und freie Tage")
+        st.markdown("#### :material/work: Deine Arbeitszeiten und freien Tage")
         arbeitstage = st.pills("Feste Arbeitstage (ganztägig blockiert)", [t for t in TAGE if t != "Samstag"],
                                selection_mode="multi", format_func=lambda t: KURZ[t]) or []
-        freie_tage = st.pills("Tage, die frei bleiben müssen", list(TAGE),
-                              selection_mode="multi", format_func=lambda t: KURZ[t]) or []
         a1, a2 = st.columns([1, 1], vertical_alignment="bottom")
         wochenstunden = a1.number_input("Arbeitsstunden pro Woche ohne feste Tage", min_value=0, max_value=40, value=0,
                                         help="Diese Stunden müssen Mo–Fr zwischen 07:00 und 17:00 neben der Uni Platz finden.")
@@ -153,12 +179,25 @@ with mitte:
                                "von": st.column_config.TextColumn("von (HH:MM)", required=True),
                                "bis": st.column_config.TextColumn("bis (HH:MM)", required=True)})
             st.caption("Zeile unten hinzufügen. Leer lassen, wenn du keine festen Zeiten hast.")
+        freie_tage = st.pills("Tage, die frei bleiben müssen", list(TAGE),
+                              selection_mode="multi", format_func=lambda t: KURZ[t]) or []
 
     with st.container(border=True):
-        st.markdown("#### :material/edit_note: In deinen Worten")
+        st.markdown("#### :material/school: Dein Studium")
+        c1, c2, c3 = st.columns(3)
+        fachsemester = c1.number_input("Fachsemester", min_value=1, max_value=12, value=1)
+        cp = c2.number_input("Bisher erreichte CP", min_value=0, max_value=180, value=0, step=3)
+        ziel_cp = c3.number_input("CP-Ziel dieses Semester (0 = egal)", min_value=0, max_value=60, value=0, step=3,
+                                  help="Ein Modul hat meist 6 CP; 30 CP entsprechen einem Vollzeitsemester.")
+        schwerpunkte = st.multiselect("Schwerpunkte (höchstens zwei)", list(katalog["specializations"]),
+                                      format_func=lambda s: f"{s} {katalog['specializations'][s]}", max_selections=2)
+
+    with st.container(border=True):
+        st.markdown("#### :material/chat: In deinen Worten")
         nachricht = st.text_area("Was brauchst du, was wünschst du dir, was geht nicht? (in eigenen Worten)", height=120,
                                  placeholder="z. B. Ich arbeite Mo–Mi, möchte die Uni auf zwei Tage bündeln und lieber "
                                              "Hausarbeiten als Klausuren schreiben.")
+    st.caption("Weiter im Tab „KI-Vorschlag“.")
 
 
 def lies_arbeitszeiten(zeilen):
@@ -181,7 +220,7 @@ with mitte:
         st.error(f, icon=":material/error:")
 
 
-# ---------------------------------------------------------------- Plan anfordern
+# ---------------------------------------------------------------- Plan anfordern (Logik unverändert)
 
 def fehlende_felder():
     felder = []
@@ -216,11 +255,9 @@ def anfragen(text):
         zusatz.append("Arbeit neben dem Studium: keine")
     st.session_state["wochenstunden"] = int(wochenstunden)
     werte = secrets()
-    if not (werte.get("LLM_API_KEY") or __import__("os").environ.get("LLM_API_KEY")):
+    if not hat_schluessel(werte):
         st.session_state["reihenfolge"] = [VARIANTE]
-        st.session_state["antworten"] = {VARIANTE: {"fehler": "Es ist kein API-Schlüssel hinterlegt. Bitte in den "
-                                                              "Secrets der App oder links unter „Eigenen API-Schlüssel "
-                                                              "verwenden“ eintragen."}}
+        st.session_state["antworten"] = {VARIANTE: {"fehler": KEIN_SCHLUESSEL}}
         return
     if TESTMODUS:
         reihenfolge = random.sample([VARIANTE, VERGLEICH], 2)      # blind: zufällig, welche Variante „Plan A“ ist
@@ -237,11 +274,7 @@ def anfragen(text):
                 ergebnis = erstelle_plan(variante, profil, text, katalog, fehlende_felder(),
                                          secrets=werte, profil_zusatz=zusatz)
             except Exception as fehler:  # noqa: BLE001
-                status_code = getattr(fehler, "status_code", None)
-                ergebnis = {"fehler": (
-                    "Der KI-Dienst ist gerade überlastet oder das Kontingent ist erschöpft. Bitte in ein paar Minuten "
-                    "erneut versuchen." if status_code in (429, 500, 502, 503, 504)
-                    else f"Der KI-Dienst hat nicht geantwortet ({type(fehler).__name__}).")}
+                ergebnis = {"fehler": fehlertext(fehler)}
             if "fehler" in ergebnis:
                 status.update(label=f"{name}: kein Ergebnis", state="error", expanded=False)
             else:
@@ -251,18 +284,7 @@ def anfragen(text):
     st.session_state["letzte_nachricht"] = text
 
 
-uebrig = MAX_ANFRAGEN - st.session_state.get("anfragen", 0)
-with mitte:
-    st.info("Bitte keine Namen, Matrikelnummern oder andere persönliche Daten eingeben. "
-            "Die Eingaben werden an einen KI-Dienst (Google Gemini) gesendet.", icon=":material/shield_person:")
-    if st.button("Plan erstellen", type="primary", disabled=bool(zeitfehler) or uebrig <= 0,
-                 icon=":material/auto_awesome:", width="stretch"):
-        anfragen(nachricht)
-    if uebrig <= 0:
-        st.info("Maximale Anzahl Anfragen in dieser Sitzung erreicht. Lade die Seite neu, um von vorn zu beginnen.")
-
-
-# ---------------------------------------------------------------- Darstellung des Ergebnisses
+# ---------------------------------------------------------------- Bausteine der Darstellung
 
 FARBEN = [("#E3ECF7", "#1F3A5F"), ("#E6F2EC", "#1E5A3C"), ("#F6EDE1", "#7A4A12"), ("#EFE8F6", "#4B2E7A"),
           ("#F7E6EA", "#7A1F35"), ("#E4F1F4", "#1B5561"), ("#F1F1E2", "#5A5A1E"), ("#EDEDED", "#3A3A3A")]
@@ -321,7 +343,7 @@ def stundenraster(zeilen):
                      for h in range(VON_H, BIS_H + 1))
     return f"""
 <style>
-.sc-w{{overflow-x:auto;padding-top:10px;font-family:inherit}}
+.sc-w{{overflow-x:auto;padding:10px 0 12px;font-family:inherit}}
 .sc-g{{display:grid;grid-template-columns:44px repeat(5,minmax(110px,1fr));gap:4px;min-width:600px}}
 .sc-z{{position:relative;margin-top:26px;height:{hoehe}px}}
 .sc-l{{position:absolute;left:0;right:0;font-size:11px;color:#6B7480;transform:translateY(-7px)}}
@@ -335,9 +357,11 @@ def stundenraster(zeilen):
 <div class="sc-w"><div class="sc-g"><div class="sc-z">{linien}</div>{"".join(spalten)}</div></div>"""
 
 
-def badge_modul(code):
-    if code:
-        st.badge(modulname(code), icon=":material/bookmark:", color="primary")
+def kennzahlen(v):
+    cp_plan = sum(KURSE[x["kurs_id"]]["credits"].get(x.get("modul")) or 0 for x in v["kurse"])
+    frei = freie_stunden([x["kurs_id"] for x in v["kurse"]], katalog)
+    n_konf = len(v["pruefung"]["konflikte"]) + len(v["pruefung"]["einzeltermin_konflikte"])
+    return cp_plan, frei, n_konf
 
 
 def kurskarte(kk):
@@ -345,7 +369,8 @@ def kurskarte(kk):
     with st.container(border=True):
         st.markdown(f"**{kk['name']}**")
         with st.container(horizontal=True, gap="small"):
-            badge_modul(kk.get("modul", ""))
+            if kk.get("modul"):
+                st.badge(modulname(kk["modul"]), icon=":material/bookmark:", color="primary")
             sprache = {"German": "Deutsch", "English": "Englisch"}.get(kurs.get("language"), "–")
             st.badge(sprache, icon=":material/translate:", color="gray")
         st.caption(f":material/schedule: {termine_text(kurs)}  \n:material/groups: Tutorium: {kk.get('tutorium') or '–'}")
@@ -357,13 +382,11 @@ def kurskarte(kk):
 
 
 def pruefzeile(v, eng):
-    """Kompakte Kennzahlen oben im Ergebnis; Farbe nie allein, immer mit Symbol und Text."""
+    """Kompakte Kennzahlen je Variante; Farbe nie allein, immer mit Symbol und Text."""
     p = v["pruefung"]
     ziel = st.session_state.get("ziel_cp", 0)
     stunden = st.session_state.get("wochenstunden", 0)
-    cp_plan = sum(KURSE[x["kurs_id"]]["credits"].get(x.get("modul")) or 0 for x in v["kurse"])
-    frei = freie_stunden([x["kurs_id"] for x in v["kurse"]], katalog)
-    n_konf = len(p["konflikte"]) + len(p["einzeltermin_konflikte"])
+    cp_plan, frei, n_konf = kennzahlen(v)
     werte = [
         ("Überschneidungen", "✓ keine" if not n_konf else f"⚠ {n_konf}",
          "Regelmäßige Termine und Einzel-/Blocktermine"),
@@ -383,7 +406,7 @@ def pruefzeile(v, eng):
 
 
 def zeige_plan(antwort, k):
-    """Zeigt eine Antwort mit Prüfergebnissen; k unterscheidet die Schlüssel, wenn zwei Pläne nebeneinander stehen."""
+    """Vorschlag mit allen Prüfergebnissen; der Wochenplan steht im eigenen Tab."""
     if "fehler" in antwort:
         st.error(antwort["fehler"], icon=":material/error:")
         return
@@ -402,7 +425,6 @@ def zeige_plan(antwort, k):
             p = v["pruefung"]
             cp_plan, frei = pruefzeile(v, eng)
 
-            # Befunde nur, wenn es einen gibt; sonst kurze Bestätigung als Hinweistext
             ziel = st.session_state.get("ziel_cp", 0)
             if ziel:
                 text = f"Umfang: etwa {cp_plan} CP, gewünscht {ziel} CP."
@@ -443,25 +465,8 @@ def zeige_plan(antwort, k):
                            f"{', '.join(map(str, p['entfernt']))}")
             for h in v.get("hinweise", []):
                 st.write(f"- {h}")
-
             if v["kurse"]:
-                zeilen = wochenplan(v["kurse"], katalog)
-                st.markdown("##### :material/calendar_view_week: Wochenplan")
-                st.html(stundenraster([dict(z) for z in zeilen]))
-                ausserhalb = [z for z in zeilen if z["Tag"] not in TAGE_RASTER or "–" not in z["Zeit"]]
-                if ausserhalb:
-                    st.markdown("**Einzel-, Block- und weitere Termine**")
-                    for z in ausserhalb:
-                        st.write(f"- {z['Tag']}, {z['Zeit']}: {z['Veranstaltung']} ({z['Rhythmus']}, {z['Raum']})")
-                st.caption("Tutorium: die erste Gruppe ohne Überschneidung. Einzel- und Blocktermine stehen unten.")
-                with st.expander("Wochenplan als Tabelle"):
-                    st.dataframe(zeilen, width="stretch", hide_index=True)
-                titel = v.get("titel") or f"Variante {nr + 1}"
-                st.download_button("In den Kalender exportieren (.ics)", kalender_ics(v["kurse"], katalog, f"StudyControl – {titel}"),
-                                   file_name=f"StudyControl_{k}_{nr + 1}.ics".replace(" ", "_"), mime="text/calendar",
-                                   key=f"ics_{k}_{nr}", icon=":material/download:")
-                st.caption("Alle Termine einzeln mit Raum, dazu die Klausurtermine. Vorlesungsfreie Tage "
-                           "(z. B. über Weihnachten) sind nicht herausgerechnet; bitte im eCampus prüfen.")
+                st.caption(":material/calendar_view_week: Wochenplan und Kalender-Export: Tab „Wochenplan“.")
     for n in antwort.get("nicht_erfuellbar", []):
         st.warning(f"Nicht erfüllbar: {n.get('wunsch', '')}. Stattdessen: {n.get('alternative', '')}",
                    icon=":material/do_not_disturb_on:")
@@ -476,30 +481,206 @@ def zeige_plan(antwort, k):
                        "(Mitteilungsblatt Nr. 16/2021).")
 
 
+def zeige_wochenplan(v, k, nr):
+    zeilen = wochenplan(v["kurse"], katalog)
+    st.html(stundenraster([dict(z) for z in zeilen]))
+    ausserhalb = [z for z in zeilen if z["Tag"] not in TAGE_RASTER or "–" not in z["Zeit"]]
+    if ausserhalb:
+        st.markdown("**Einzel-, Block- und weitere Termine**")
+        for z in ausserhalb:
+            st.write(f"- {z['Tag']}, {z['Zeit']}: {z['Veranstaltung']} ({z['Rhythmus']}, {z['Raum']})")
+    st.caption("Tutorium: die erste Gruppe ohne Überschneidung. Einzel- und Blocktermine stehen unten.")
+    with st.expander("Wochenplan als Tabelle"):
+        st.dataframe(zeilen, width="stretch", hide_index=True)
+    titel = v.get("titel") or f"Variante {nr + 1}"
+    st.download_button("In den Kalender exportieren (.ics)", kalender_ics(v["kurse"], katalog, f"StudyControl – {titel}"),
+                       file_name=f"StudyControl_{k}_{nr + 1}.ics".replace(" ", "_"), mime="text/calendar",
+                       key=f"ics_{k}_{nr}", icon=":material/download:")
+    st.caption("Alle Termine einzeln mit Raum, dazu die Klausurtermine. Vorlesungsfreie Tage "
+               "(z. B. über Weihnachten) sind nicht herausgerechnet; bitte im eCampus prüfen.")
+
+
 def speichere(zeile):
     with open(BASIS / "feedback.csv", "a", newline="", encoding="utf-8") as h:
         csv.writer(h).writerow([datetime.now().isoformat(timespec="seconds")] + zeile)
 
 
-# ---------------------------------------------------------------- Ergebnis (volle Breite)
+# ---------------------------------------------------------------- Chat „Fragen an den Planer“
 
-antworten = st.session_state.get("antworten")
-reihenfolge = st.session_state.get("reihenfolge", [])
-if antworten:
-    st.divider()
+BEISPIELFRAGEN = ["Ist mein Wochenplan realistisch?",
+                  "Was muss ich vor der Bachelorarbeit geschafft haben?",
+                  "Wie funktionieren die Studienschwerpunkte?"]
+
+CHAT_REGELN = """Du bist der Fragen-Assistent von StudyControl, einem studentischen Prototyp zur Semesterplanung im
+B.Sc. Wirtschaftswissenschaften (PO 2020) an der Universität Kassel, Wintersemester 2026/27.
+
+Regeln:
+1. Antworte auf Deutsch, kurz (höchstens sechs Sätze oder eine kurze Liste) und in einfacher Sprache.
+2. Stütze dich nur auf die Daten unten: Angaben der Person, erstellter Plan mit den Prüfergebnissen des Codes,
+   Regeln (PO und Planungsregeln) und Kurskatalog. Nenne bei Regeln die ID, z. B. (PO-5).
+3. Steht etwas nicht in den Daten, sag das offen und verweise auf eCampus, die Prüfungsordnung oder die
+   Studienberatung. Erfinde keine Termine, Räume, Credits, Kurse oder Regeln.
+4. Überschneidungen, Arbeitszeit und Klausurabstände hat der Code geprüft. Widersprich diesen Ergebnissen nicht.
+5. Du änderst den Plan nicht selbst. Will die Person etwas ändern, sag, welche Angabe sie im Tab „Angaben“
+   ändern kann, und dass sie danach im Tab „KI-Vorschlag“ erneut „Plan erstellen“ drückt.
+6. Frag nie nach Namen, Matrikelnummern oder anderen persönlichen Daten.
+7. Verbindlich sind eCampus und Prüfungsordnung; sag das, wenn es um Fristen oder Zulassungen geht."""
+
+
+@st.cache_data
+def katalog_text():
+    zeilen = []
+    for k in katalog["courses"]:
+        module = ", ".join(f"{c} ({p} CP)" for c, p in k["credits"].items()) or "–"
+        sprache = {"German": "Deutsch", "English": "Englisch"}.get(k.get("language"), "–")
+        zeilen.append(f"{k['id']} | {k['name']} | Module: {module} | {sprache} | {termine_text(k)} | "
+                      f"Klausur: {k.get('exam_date') or '–'}")
+    module = "\n".join(f"{m['code']} {m['name']} ({m['credits']} CP, {m['exam']}, {m['kind']})"
+                       for m in katalog["modules"])
+    return f"Module:\n{module}\n\nVeranstaltungen WiSe 2026/27:\n" + "\n".join(zeilen)
+
+
+def profil_fuer_chat():
+    zeilen = [f"Fachsemester: {int(fachsemester)}", f"Bisher erreichte CP: {int(cp)}",
+              f"CP-Ziel dieses Semester: {int(ziel_cp) or 'egal'}",
+              "Schwerpunkte: " + (", ".join(f"{s} {katalog['specializations'][s]}" for s in schwerpunkte) or "keine Angabe"),
+              "Bestandene Module: " + ("unbekannt" if bestanden_unbekannt else (", ".join(bestanden) or "keine")),
+              "Gewünschte Module: " + (", ".join(wunsch) or "keine Vorgabe"),
+              "Feste Arbeitstage: " + (", ".join(arbeitstage) or "keine"),
+              f"Arbeitsstunden pro Woche ohne feste Tage: {int(wochenstunden)}",
+              "Feste Arbeitszeiten: " + (", ".join(f"{t} {a}–{b}" for t, a, b in arbeitszeiten) or "keine"),
+              "Freie Tage: " + (", ".join(freie_tage) or "keine"),
+              "Arbeitet nicht neben dem Studium" if keine_arbeit else "",
+              "Eigene Worte: " + (nachricht.strip() or "–")]
+    return "\n".join(z for z in zeilen if z)
+
+
+def plan_fuer_chat():
+    antworten = st.session_state.get("antworten") or {}
+    reihenfolge = st.session_state.get("reihenfolge", [])
+    if not antworten:
+        return "Es wurde noch kein Plan erstellt."
+    teile = []
+    for i, v in enumerate(reihenfolge):             # blind: nur „Plan A/B“, keine Variantennamen
+        name = "Plan" if len(reihenfolge) == 1 else f"Plan {chr(65 + i)}"
+        a = antworten.get(v, {})
+        if "fehler" in a:
+            teile.append(f"{name}: kein Ergebnis ({a['fehler']})")
+            continue
+        daten_plan = {"zusammenfassung": a.get("zusammenfassung"), "rueckfragen": a.get("rueckfragen"),
+                      "nicht_erfuellbar": a.get("nicht_erfuellbar"), "hinweise": a.get("allgemeine_hinweise"),
+                      "varianten": []}
+        for var in a.get("varianten", []):
+            cp_plan, frei, _ = kennzahlen(var)
+            p = var["pruefung"]
+            daten_plan["varianten"].append({
+                "titel": var.get("titel"),
+                "kurse": [{"id": k["kurs_id"], "name": k.get("name"), "modul": k.get("modul"),
+                           "tutorium": k.get("tutorium"), "begruendung": k.get("begruendung")} for k in var["kurse"]],
+                "cp_im_plan": cp_plan, "freie_stunden_mo_fr_7_17": round(frei, 1),
+                "ueberschneidungen": p["konflikte"], "einzeltermin_konflikte": p["einzeltermin_konflikte"],
+                "klausuren": p["klausuren"], "klausuren_dicht": p["klausur_warnungen"],
+                "klausurtermin_unbekannt": p["ohne_klausurtermin"], "vom_system_entfernt": p["entfernt"],
+                "hinweise": var.get("hinweise")})
+        teile.append(f"{name}:\n" + json.dumps(daten_plan, ensure_ascii=False))
+    return "\n\n".join(teile)
+
+
+def chat_system():
+    regeln = "\n".join(f"{k}: {t}" for k, t in REGELN.items())
+    return (f"{CHAT_REGELN}\n\n## Angaben der Person\n{profil_fuer_chat()}\n\n## Erstellter Plan (vom Code geprüft)\n"
+            f"{plan_fuer_chat()}\n\n## Regeln\n{regeln}\n\n## Katalog\n{katalog_text()}")
+
+
+def frage_planer(frage):
+    """Eine Chat-Antwort von Gemini (gleicher Anbieter und gleiches Modell wie die Planerstellung)."""
+    from openai import OpenAI
+
+    werte = secrets()
+    if not hat_schluessel(werte):
+        return KEIN_SCHLUESSEL
+    anbieter = _einstellung("LLM_ANBIETER", werte) or "gemini"
+    client = OpenAI(api_key=_einstellung("LLM_API_KEY", werte), base_url=BASIS_URL[anbieter],
+                    max_retries=1, timeout=90)
+    verlauf = st.session_state.get("chat", [])[-8:]          # die letzten Nachrichten als Gedächtnis
+    try:
+        antwort = client.chat.completions.create(
+            model=_einstellung("LLM_MODELL", werte),
+            messages=[{"role": "system", "content": chat_system()}] + verlauf + [{"role": "user", "content": frage}],
+            temperature=0.2)
+        return antwort.choices[0].message.content or "(keine Antwort)"
+    except Exception as fehler:  # noqa: BLE001
+        return fehlertext(fehler)
+
+
+def merke_beispielfrage():
+    st.session_state["chat_offen"] = st.session_state.get("beispielfrage")
+    st.session_state["beispielfrage"] = None
+
+
+def zeige_chat():
+    st.markdown("#### :material/forum: Fragen an den Planer")
+    st.caption("Kennt deinen Plan, die Prüfungsordnung und den Katalog. Frag nach, wenn etwas unklar ist oder du "
+               "deinen Plan anpassen möchtest. Der Chat ändert den Plan nicht; verbindlich sind eCampus und "
+               "Prüfungsordnung.")
+    if TESTMODUS and not st.session_state.get("ab_gespeichert"):
+        st.caption(":material/lock: Im Testmodus erst nach dem Speichern der Bewertung verfügbar.")
+        return
+    gesendet = st.session_state.get("chat_anfragen", 0)
+    offen = gesendet < MAX_CHAT
+    verlauf_box = st.container(height=380, border=True)
+    st.pills("Beispielfragen", BEISPIELFRAGEN, key="beispielfrage", on_change=merke_beispielfrage,
+             label_visibility="collapsed", disabled=not offen)
+    eingabe = st.chat_input("Deine Frage …", key="chat_eingabe", disabled=not offen)
+    frage = eingabe or st.session_state.pop("chat_offen", None)
+    if frage and offen:
+        st.session_state["chat_anfragen"] = gesendet + 1
+        with verlauf_box, st.spinner("Der Planer antwortet …"):
+            antwort = frage_planer(frage)
+        st.session_state.setdefault("chat", []).extend([{"role": "user", "content": frage},
+                                                        {"role": "assistant", "content": antwort}])
+    with verlauf_box:
+        if not st.session_state.get("chat"):
+            st.caption("Noch keine Fragen. Tippe unten eine Frage ein oder wähle ein Beispiel.")
+        for m in st.session_state.get("chat", []):
+            with st.chat_message(m["role"]):
+                st.markdown(m["content"])
+    if st.session_state.get("chat_anfragen", 0) >= MAX_CHAT:
+        st.info("Maximale Anzahl Chat-Fragen in dieser Sitzung erreicht. Lade die Seite neu, um von vorn zu beginnen.")
+
+
+# ---------------------------------------------------------------- Tab „KI-Vorschlag“
+
+uebrig = MAX_ANFRAGEN - st.session_state.get("anfragen", 0)
+with tab_vorschlag:
+    with st.container(border=True):
+        st.markdown("#### :material/auto_awesome: Plan für das kommende Semester")
+        st.write("Der Planer wählt aus dem Katalog, was du noch brauchst – ohne bestandene Module und ohne "
+                 "Überschneidungen mit deinen Arbeitszeiten. Richtwert: 30 CP pro Semester.")
+        st.info("Bitte keine Namen, Matrikelnummern oder andere persönliche Daten eingeben. "
+                "Die Eingaben werden an einen KI-Dienst (Google Gemini) gesendet.", icon=":material/shield_person:")
+        if zeitfehler:
+            st.error("Bitte die Arbeitszeiten im Tab „Angaben“ korrigieren.", icon=":material/error:")
+        if st.button("Plan erstellen", type="primary", disabled=bool(zeitfehler) or uebrig <= 0,
+                     icon=":material/auto_awesome:", width="stretch"):
+            anfragen(nachricht)
+        if uebrig <= 0:
+            st.info("Maximale Anzahl Anfragen in dieser Sitzung erreicht. Lade die Seite neu, um von vorn zu beginnen.")
+
+    antworten = st.session_state.get("antworten")
+    reihenfolge = st.session_state.get("reihenfolge", [])
     namen = {v: f"Plan {chr(65 + i)}" for i, v in enumerate(reihenfolge)}      # „Plan A“, „Plan B“
-    if len(reihenfolge) == 1:
-        st.subheader("Vorschläge")
-        zeige_plan(antworten[reihenfolge[0]], "einzeln")
-    else:
-        st.subheader("Zwei Vorschläge zum Vergleich")
-        for spalte, v in zip(st.columns(2, gap="large"), reihenfolge):
-            with spalte:
-                st.markdown(f"### {namen[v]}")
-                zeige_plan(antworten[v], namen[v])
+    if antworten:
+        if len(reihenfolge) == 1:
+            st.subheader("Vorschläge")
+            zeige_plan(antworten[reihenfolge[0]], "einzeln")
+        else:
+            st.subheader("Zwei Vorschläge zum Vergleich")
+            for spalte, v in zip(st.columns(2, gap="large"), reihenfolge):
+                with spalte:
+                    st.markdown(f"### {namen[v]}")
+                    zeige_plan(antworten[v], namen[v])
 
-    _, mitte2, _ = st.columns([1, 3, 1])
-    with mitte2:
         if any((a.get("rueckfragen") for a in antworten.values() if "fehler" not in a)):
             with st.container(border=True):
                 antwort_text = st.text_area("Deine Antwort auf die Rückfragen", key="rueckantwort")
@@ -533,3 +714,57 @@ if antworten:
                     with st.expander("Für das Testteam: Welche Variante war welcher Plan?"):
                         for v in reihenfolge:
                             st.write(f"**{namen[v]}** = {'P* (alle drei Bausteine)' if v == VARIANTE else 'B0 (Basislinie)'}")
+
+    with st.container(border=True):
+        zeige_chat()
+
+
+# ---------------------------------------------------------------- Tab „Wochenplan“
+
+optionen = []          # (Plan-Schlüssel, Variante, Name für Anzeige und ics-Schlüssel, Nummer)
+for v in reihenfolge:
+    a = (antworten or {}).get(v, {})
+    k = "einzeln" if len(reihenfolge) == 1 else namen[v]
+    for nr, var in enumerate(a.get("varianten", []) if "fehler" not in a else []):
+        if var["kurse"]:
+            titel = var.get("titel") or f"Variante {nr + 1}"
+            optionen.append((v, var, k, nr, titel if len(reihenfolge) == 1 else f"{namen[v]} · {titel}"))
+
+gewaehlt = None
+with tab_woche:
+    if not optionen:
+        st.info("Noch kein Plan. Erstelle ihn im Tab „KI-Vorschlag“.", icon=":material/calendar_view_week:")
+    else:
+        if len(optionen) > 1:
+            auswahl = st.segmented_control("Welchen Vorschlag anzeigen?", list(range(len(optionen))),
+                                           format_func=lambda i: optionen[i][4], default=0, key="auswahl")
+        else:
+            auswahl = 0
+        gewaehlt = optionen[auswahl if auswahl is not None else 0]
+        st.markdown(f"##### {gewaehlt[4]}")
+        zeige_wochenplan(gewaehlt[1], gewaehlt[2], gewaehlt[3])
+
+
+# ---------------------------------------------------------------- Kennzahlen im Kopf
+
+with kopf:
+    arbeit_text = f"{int(wochenstunden)} h"
+    if arbeitstage:
+        arbeit_text += f" + {len(arbeitstage)} {'Tag' if len(arbeitstage) == 1 else 'Tage'}"
+    if arbeitszeiten:
+        arbeit_text += f" + {len(arbeitszeiten)} feste Zeit{'en' if len(arbeitszeiten) > 1 else ''}"
+    if gewaehlt:
+        cp_plan, _, n_konf = kennzahlen(gewaehlt[1])
+        werte = [("Veranstaltungen im Plan", f"{len(gewaehlt[1]['kurse'])}"),
+                 ("CP dieses Semester", f"{cp_plan}" + (f" / Ziel {int(ziel_cp)}" if ziel_cp else "")),
+                 ("Arbeit pro Woche", arbeit_text),
+                 ("Überschneidungen", "✓ keine" if not n_konf else f"⚠ {n_konf}")]
+    else:
+        werte = [("Veranstaltungen im Plan", "0"),
+                 ("CP dieses Semester", "0" + (f" / Ziel {int(ziel_cp)}" if ziel_cp else "")),
+                 ("Arbeit pro Woche", arbeit_text),
+                 ("Überschneidungen", "–")]
+    for spalte, (label, wert) in zip(st.columns(4), werte):
+        spalte.metric(label, wert, border=True)
+    if gewaehlt and len(optionen) > 1:
+        st.caption(f"Kennzahlen für: {gewaehlt[4]} (im Tab „Wochenplan“ umschaltbar)")
