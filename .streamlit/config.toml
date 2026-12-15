@@ -1,0 +1,18 @@
+[client]
+# Blendet Entwickleroptionen (Rerun, Cache leeren, Deploy) im Menü oben rechts aus.
+toolbarMode = "viewer"
+
+[theme]
+base = "light"
+primaryColor = "#1F3A5F"              # dunkles Marineblau für Buttons, Auswahl, Links
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F5F9"  # leicht bläulich getönt für Eingabefelder und Seitenleiste
+textColor = "#1E2530"
+borderColor = "#D9DFE7"
+showWidgetBorder = true
+font = "sans-serif"
+baseFontSize = 15
+baseRadius = "medium"
+buttonRadius = "medium"
+linkColor = "#1F3A5F"
+showSidebarBorder = true
