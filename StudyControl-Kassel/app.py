@@ -12,6 +12,7 @@ danach automatisch zum Tab „KI-Vorschlag“.
 - Chat: beantwortet Fragen zu Plan, Prüfungsordnung und Katalog, ändert den Plan nicht.
 - Wunschmodule: werden eingeplant und um weitere passende Module ergänzt (bisher: nur diese planen).
 - Ohne CP-Ziel plant der Planer etwa 30 CP (Richtwert Vollzeitsemester).
+- Blockierte Zeiten je Tag (Arbeit, Hobbys, Termine; ganztägig oder Uhrzeit) statt Arbeitszeit-Tabelle.
 - Wöchentliche Überschneidungen: das Modell korrigiert einmal mit den Befunden des Codes; bleibt eine
   Überschneidung, nimmt der Code die betroffenen Kurse heraus. Gilt nicht im Testmodus (?test=1).
 Prompt P*, Vorfilter und Prüfung durch den Code sind unverändert.
@@ -22,6 +23,7 @@ import json
 import random
 import re
 from datetime import datetime
+from datetime import time as uhrzeit
 from pathlib import Path
 
 import streamlit as st
@@ -146,8 +148,8 @@ with st.container(border=True):
                 "eCampus-Katalog vor, prüft sie auf Überschneidungen mit deinen Terminen und begründet jede Auswahl "
                 "mit den Regeln, auf die er sich stützt.")
     s1, s2, s3 = st.columns(3)
-    s1.markdown(":material/looks_one: **Angaben ausfüllen**  \nStudienstand, bestandene Module, Arbeitszeiten "
-                "und Wünsche. Leere Felder sind erlaubt.")
+    s1.markdown(":material/looks_one: **Angaben ausfüllen**  \nStudienstand, bestandene Module, Arbeit, feste "
+                "Termine und Wünsche. Leere Felder sind erlaubt.")
     s2.markdown(":material/looks_two: **Plan erstellen**  \nEin KI-Modell (Google Gemini) wählt aus, der Code prüft "
                 "den Vorschlag auf Überschneidungen.")
     s3.markdown(":material/looks_3: **Plan nutzen**  \nWochenplan ansehen, in den Kalender exportieren und unten "
@@ -164,6 +166,7 @@ tab_angaben, tab_vorschlag, tab_woche = st.tabs([TAB_ANGABEN, TAB_VORSCHLAG, TAB
 
 # ---------------------------------------------------------------- Tab „Angaben“
 
+ARBEIT_OPTIONEN = ["Nein", "Ja, zu festen Zeiten", "Ja, flexibel"]
 RICHTWERT_CP = 30   # 180 CP in sechs Semestern (PO-1, PO-2): Richtwert, wenn kein CP-Ziel angegeben ist
 pflicht = [c for c in MODULE if " " not in c]                      # B1–B18, B25 ohne Schwerpunktmodule
 sp_module = [c for c in MODULE if " " in c]
@@ -250,32 +253,58 @@ with mitte:
                  "(ohne Angabe etwa 30 CP) erreicht ist. Leer lassen, wenn der Planer frei vorschlagen soll.")
 
     with st.container(border=True):
-        st.markdown("#### :material/work: Deine Arbeitszeiten und freien Tage")
-        arbeitstage = st.pills(
-            "Feste Arbeitstage (ganztägig blockiert)", [t for t in TAGE if t != "Samstag"],
-            selection_mode="multi", format_func=lambda t: KURZ[t],
-            help="Tage, an denen du den ganzen Tag arbeitest. An diesen Tagen plant der Planer keine "
-                 "Veranstaltungen.") or []
-        a1, a2 = st.columns([1, 1], vertical_alignment="bottom")
-        wochenstunden = a1.number_input(
-            "Arbeitsstunden pro Woche ohne feste Tage", min_value=0, max_value=40, value=0,
-            help="Wenn du keine festen Tage hast, sondern nur eine Stundenzahl (z. B. 20 h): Diese Stunden müssen "
-                 "Mo–Fr zwischen 07:00 und 17:00 neben der Uni Platz finden. Der Code prüft das.")
-        keine_arbeit = a2.checkbox("Ich arbeite nicht neben dem Studium",
-                                   help="Setze den Haken, damit der Planer nicht nach Arbeitszeiten fragt.")
-        with st.expander("Feste Arbeits- oder Pendelzeiten (optional)"):
-            arbeit = st.data_editor(
-                [{"Tag": None, "von": None, "bis": None}],
-                num_rows="dynamic", width="stretch", key="arbeitszeiten",
-                column_config={"Tag": st.column_config.SelectboxColumn("Tag", options=list(TAGE), required=True),
-                               "von": st.column_config.TextColumn("von (HH:MM)", required=True),
-                               "bis": st.column_config.TextColumn("bis (HH:MM)", required=True)})
-            st.caption(":material/help: Feste Zeitfenster, z. B. Di 08:00–12:00 Arbeit oder Pendeln. Je Zeile ein "
-                       "Fenster, unten eine Zeile hinzufügen. Leer lassen, wenn du keine festen Zeiten hast.")
-        freie_tage = st.pills(
-            "Tage, die frei bleiben müssen", list(TAGE), selection_mode="multi", format_func=lambda t: KURZ[t],
-            help="Tage ohne Uni, z. B. wegen Familie oder Ehrenamt. Der Planer legt dort keine Veranstaltungen "
-                 "hin.") or []
+        st.markdown("#### :material/event_busy: Deine Zeiten: Arbeit, Hobbys und feste Termine")
+        arbeit_modus = st.radio(
+            "Arbeitest du neben dem Studium?", ARBEIT_OPTIONEN, index=None, horizontal=True, key="arbeit_modus",
+            help="„Zu festen Zeiten“: Du arbeitest an bestimmten Tagen oder Uhrzeiten – trag sie unten als blockierte "
+                 "Zeit ein. „Flexibel“: Du kannst frei einteilen und gibst nur die Stunden pro Woche an.")
+        keine_arbeit = arbeit_modus == "Nein"
+        wochenstunden = 0
+        if arbeit_modus == "Ja, flexibel":
+            wochenstunden = st.number_input(
+                "Wie viele Stunden arbeitest du pro Woche?", min_value=1, max_value=40, value=10,
+                help="Diese Stunden müssen Mo–Fr zwischen 07:00 und 17:00 neben den Veranstaltungen Platz finden. "
+                     "Der Code prüft, ob genug Zeit frei bleibt.")
+        elif arbeit_modus == "Ja, zu festen Zeiten":
+            st.caption(":material/info: Trag deine Arbeitszeiten unten als blockierte Tage ein.")
+
+        block_tage = st.pills(
+            "An welchen Tagen ist Zeit blockiert?", list(TAGE), selection_mode="multi",
+            format_func=lambda t: KURZ[t], key="block_tage",
+            help="Alles, was feststeht und wo keine Veranstaltung liegen darf: Arbeit, Training, Ehrenamt, "
+                 "Kinderbetreuung, Pendeln … Tippe einen Tag an, darunter gibst du dann die Uhrzeit an oder setzt "
+                 "den Haken „ganztägig“.") or []
+        arbeitstage, freie_tage, arbeitszeiten, zeitfehler, block_text = [], [], [], [], []
+        for tag in [t for t in TAGE if t in block_tage]:
+            k = TAGE[tag]
+            with st.container(border=True):
+                st.markdown(f"**{tag}**")
+                z1, z2 = st.columns([1, 2], vertical_alignment="center")
+                ganz = z1.checkbox("ganztägig blockiert", key=f"block_{k}_ganz",
+                                   help="An diesem Tag plant der Planer gar keine Veranstaltungen.")
+                grund = z2.text_input(
+                    "Wofür? (optional)", key=f"block_{k}_grund", placeholder="Wofür? (optional) z. B. Arbeit, Training",
+                    label_visibility="collapsed").strip()
+                zusatz_grund = f" ({grund})" if grund else ""
+                if ganz:
+                    freie_tage.append(tag)
+                    block_text.append(f"{tag} ganztägig{zusatz_grund}")
+                    continue
+                fenster = []
+                t1, t2 = st.columns(2)
+                fenster.append((t1.time_input("von", value=uhrzeit(8, 0), step=900, key=f"block_{k}_von"),
+                                t2.time_input("bis", value=uhrzeit(12, 0), step=900, key=f"block_{k}_bis")))
+                if st.checkbox("weiteres Zeitfenster an diesem Tag", key=f"block_{k}_zwei",
+                               help="Zum Beispiel vormittags Arbeit und abends Training."):
+                    t3, t4 = st.columns(2)
+                    fenster.append((t3.time_input("von", value=uhrzeit(17, 0), step=900, key=f"block_{k}_von2"),
+                                    t4.time_input("bis", value=uhrzeit(19, 0), step=900, key=f"block_{k}_bis2")))
+                for von, bis in fenster:
+                    if von is None or bis is None or von >= bis:
+                        zeitfehler.append(f"{tag}: Der Beginn muss vor dem Ende liegen.")
+                        continue
+                    arbeitszeiten.append((k, f"{von:%H:%M}", f"{bis:%H:%M}"))
+                    block_text.append(f"{tag} {von:%H:%M}–{bis:%H:%M}{zusatz_grund}")
 
     with st.container(border=True):
         st.markdown("#### :material/chat: In deinen Worten")
@@ -287,21 +316,6 @@ with mitte:
                  "Matrikelnummern.")
 
 
-def lies_arbeitszeiten(zeilen):
-    gueltig, fehler = [], []
-    muster = re.compile(r"^\d{1,2}:\d{2}$")
-    for z in zeilen:
-        tag, von, bis = z.get("Tag"), (z.get("von") or "").strip(), (z.get("bis") or "").strip()
-        if not tag:
-            continue
-        if not (muster.match(von) and muster.match(bis)) or von.zfill(5) >= bis.zfill(5):
-            fehler.append(f"{tag}: Zeiten bitte als HH:MM eingeben, Beginn vor Ende")
-            continue
-        gueltig.append((TAGE[tag], von.zfill(5), bis.zfill(5)))
-    return gueltig, fehler
-
-
-arbeitszeiten, zeitfehler = lies_arbeitszeiten(arbeit if isinstance(arbeit, list) else arbeit.to_dict("records"))
 uebrig = MAX_ANFRAGEN - st.session_state.get("anfragen", 0)
 
 
@@ -328,7 +342,7 @@ def fehlende_felder():
     felder = []
     if bestanden_unbekannt:
         felder.append("Bestandene Module")
-    if not (arbeitszeiten or arbeitstage or wochenstunden or keine_arbeit):
+    if arbeit_modus is None or (arbeit_modus == "Ja, zu festen Zeiten" and not (arbeitszeiten or freie_tage)):
         felder.append("Feste Arbeitszeiten")
     if not schwerpunkte and fachsemester >= 3:
         felder.append("Schwerpunkte")
@@ -367,7 +381,7 @@ def korrigiere(antwort, variante, profil, text, zusatz, werte):
         f"{liste}\nÜberschneidungen nur bei Einzel- oder Blockterminen sind erlaubt.\n"
         "Gib den vollständigen Vorschlag im selben JSON-Format erneut aus. Ersetze in den betroffenen Varianten Kurse "
         "durch andere aus der Kandidatenliste, sodass sich keine regelmäßigen Termine mehr überschneiden, auch nicht "
-        "mit Arbeitszeiten. Ändere die übrigen Varianten nicht.\n\nDein bisheriger Vorschlag:\n"
+        "mit blockierten Zeiten (Arbeit, Hobbys, Termine). Ändere die übrigen Varianten nicht.\n\nDein bisheriger Vorschlag:\n"
         + json.dumps(fuer_modell(antwort), ensure_ascii=False))
     try:
         neu = lies_json(rufe_modell(system, user + korrektur, werte, versuche=VERSUCHE_APP))
@@ -409,13 +423,14 @@ def anfragen(text):
                     arbeitszeiten=arbeitszeiten + ganztags,
                     wunschmodule=None)   # Wunschmodule nicht als Filter, sondern als Vorgabe (siehe zusatz)
     zusatz = []
-    if arbeitstage:
-        zusatz.append("Feste Arbeitstage (ganztägig blockiert): " + ", ".join(arbeitstage))
+    if block_text:
+        zusatz.append("Blockierte Zeiten (Arbeit, Hobbys oder feste Termine; dort keine Veranstaltungen planen): "
+                      + "; ".join(block_text))
+    if arbeit_modus == "Ja, zu festen Zeiten":
+        zusatz.append("Arbeit neben dem Studium: zu festen Zeiten (in den blockierten Zeiten enthalten)")
     if wochenstunden:
         zusatz.append(f"Arbeit ohne feste Tage: {int(wochenstunden)} Stunden pro Woche; müssen Mo–Fr zwischen "
                       "07:00 und 17:00 neben den Lehrveranstaltungen Platz finden")
-    if freie_tage:
-        zusatz.append("Tage, die frei bleiben müssen: " + ", ".join(freie_tage))
     ziel_eff = int(ziel_cp) or RICHTWERT_CP
     if ziel_cp:
         zusatz.append(f"Gewünschter Umfang in diesem Semester: etwa {int(ziel_cp)} CP")
@@ -429,7 +444,7 @@ def anfragen(text):
                       + f", bis etwa {ziel_eff} CP erreicht sind.")
     st.session_state["wunsch_beim_planen"] = list(wunsch)
     st.session_state["ziel_cp"] = ziel_eff
-    if keine_arbeit and not (arbeitszeiten or arbeitstage or wochenstunden):
+    if keine_arbeit:
         zusatz.append("Arbeit neben dem Studium: keine")
     st.session_state["wochenstunden"] = int(wochenstunden)
     werte = secrets()
@@ -591,6 +606,11 @@ def pruefzeile(v, eng):
     return cp_plan, frei
 
 
+def blockiert_text(text):
+    """planer.py nennt jede blockierte Zeit „Arbeitszeit“; blockiert sind jetzt auch Hobbys und Termine."""
+    return text.replace("kollidiert mit Arbeitszeit", "kollidiert mit deiner blockierten Zeit")
+
+
 def zeige_plan(antwort, k):
     """Vorschlag mit allen Prüfergebnissen; der Wochenplan steht im eigenen Tab."""
     if "fehler" in antwort:
@@ -627,9 +647,9 @@ def zeige_plan(antwort, k):
                     st.caption(f":material/check_circle: Arbeitszeit: Mo–Fr 07–17 Uhr bleiben {frei:.1f} h frei "
                                f"für deine {stunden} h.")
             for t in p["konflikte"]:
-                st.error(f"Überschneidung: {t}", icon=":material/error:")
+                st.error(f"Überschneidung: {blockiert_text(t)}", icon=":material/error:")
             for t in p["einzeltermin_konflikte"]:
-                st.warning(f"Einzeltermin: {t}", icon=":material/warning:")
+                st.warning(f"Einzeltermin: {blockiert_text(t)}", icon=":material/warning:")
             for t in p["klausur_warnungen"]:
                 st.warning(f"Klausuren dicht beieinander: {t}", icon=":material/warning:")
             geplant = {kk.get("modul") for kk in v["kurse"]}
@@ -739,11 +759,9 @@ def profil_fuer_chat():
               "Schwerpunkte: " + (", ".join(f"{s} {katalog['specializations'][s]}" for s in schwerpunkte) or "keine Angabe"),
               "Bestandene Module: " + ("unbekannt" if bestanden_unbekannt else (", ".join(bestanden) or "keine")),
               "Gewünschte Module: " + (", ".join(wunsch) or "keine Vorgabe"),
-              "Feste Arbeitstage: " + (", ".join(arbeitstage) or "keine"),
-              f"Arbeitsstunden pro Woche ohne feste Tage: {int(wochenstunden)}",
-              "Feste Arbeitszeiten: " + (", ".join(f"{t} {a}–{b}" for t, a, b in arbeitszeiten) or "keine"),
-              "Freie Tage: " + (", ".join(freie_tage) or "keine"),
-              "Arbeitet nicht neben dem Studium" if keine_arbeit else "",
+              f"Arbeit neben dem Studium: {arbeit_modus or 'keine Angabe'}"
+              + (f", {int(wochenstunden)} Stunden pro Woche flexibel" if wochenstunden else ""),
+              "Blockierte Zeiten (Arbeit, Hobbys, Termine): " + ("; ".join(block_text) or "keine"),
               "Eigene Worte: " + (nachricht.strip() or "–")]
     return "\n".join(z for z in zeilen if z)
 
@@ -943,21 +961,24 @@ with tab_woche:
 # ---------------------------------------------------------------- Kennzahlen im Kopf
 
 with kopf:
-    arbeit_text = f"{int(wochenstunden)} h"
-    if arbeitstage:
-        arbeit_text += f" + {len(arbeitstage)} {'Tag' if len(arbeitstage) == 1 else 'Tage'}"
-    if arbeitszeiten:
-        arbeit_text += f" + {len(arbeitszeiten)} feste Zeit{'en' if len(arbeitszeiten) > 1 else ''}"
+    teile = []
+    if keine_arbeit:
+        teile.append("keine Arbeit")
+    elif wochenstunden:
+        teile.append(f"{int(wochenstunden)} h flexibel")
+    if block_tage:
+        teile.append(f"{len(block_tage)} {'Tag' if len(block_tage) == 1 else 'Tage'} blockiert")
+    arbeit_text = " · ".join(teile) or "–"
     if gewaehlt:
         cp_plan, _, n_konf = kennzahlen(gewaehlt[1])
         werte = [("Veranstaltungen im Plan", f"{len(gewaehlt[1]['kurse'])}"),
                  ("CP dieses Semester", f"{cp_plan} / Ziel {int(ziel_cp) or RICHTWERT_CP}"),
-                 ("Arbeit pro Woche", arbeit_text),
+                 ("Arbeit und Termine", arbeit_text),
                  ("Überschneidungen", "✓ keine" if not n_konf else f"⚠ {n_konf}")]
     else:
         werte = [("Veranstaltungen im Plan", "0"),
                  ("CP dieses Semester", f"0 / Ziel {int(ziel_cp) or RICHTWERT_CP}"),
-                 ("Arbeit pro Woche", arbeit_text),
+                 ("Arbeit und Termine", arbeit_text),
                  ("Überschneidungen", "–")]
     for spalte, (label, wert) in zip(st.columns(4), werte):
         spalte.metric(label, wert, border=True)
