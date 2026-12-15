@@ -25,13 +25,14 @@ import streamlit as st
 
 from arbeitszeit import freie_stunden
 from kalender import kalender_ics, wochenplan
-from llm import BASIS_URL, _einstellung, erstelle_plan
+from llm import BASIS_URL, _einstellung, erstelle_plan, rufe_modell
 from planer import Profil, lade_katalog
 
 VARIANTE = "P_stern"   # B0 + Prüfreihenfolge (H1) + verbindliche Regeln (H2) + Rückfrage-Pflicht (H3)
 VERGLEICH = "B0_app"   # nur im Testmodus (…/?test=1): Basislinie B0 zum blinden Vergleich mit P*
 MAX_ANFRAGEN = 8  # je Sitzung, schont das kostenlose Kontingent
 MAX_CHAT = 10     # Chat-Nachrichten je Sitzung, ebenfalls wegen des kostenlosen Kontingents
+VERSUCHE_APP = 2  # in der App höchstens ein Wiederholungsversuch (nach 15 s) statt bis zu 4 Minuten wie in den Studienläufen
 TAGE = {"Montag": "Mon", "Dienstag": "Tue", "Mittwoch": "Wed", "Donnerstag": "Thu", "Freitag": "Fri", "Samstag": "Sat"}
 KURZ = {"Montag": "Mo", "Dienstag": "Di", "Mittwoch": "Mi", "Donnerstag": "Do", "Freitag": "Fr", "Samstag": "Sa"}
 BASIS = Path(__file__).parent
@@ -110,8 +111,9 @@ def fehlertext(fehler):
     status_code = getattr(fehler, "status_code", None)
     if status_code in (429, 500, 502, 503, 504):
         return ("Der KI-Dienst ist gerade überlastet oder das Kontingent ist erschöpft. Bitte in ein paar Minuten "
-                "erneut versuchen.")
-    return f"Der KI-Dienst hat nicht geantwortet ({type(fehler).__name__})."
+                f"erneut versuchen. (Fehlercode {status_code})")
+    code = f", Fehlercode {status_code}" if status_code else ""
+    return f"Der KI-Dienst hat nicht geantwortet ({type(fehler).__name__}{code})."
 
 
 # ---------------------------------------------------------------- Seitenleiste
@@ -133,6 +135,22 @@ with st.sidebar:
 
 st.title("StudyControl")
 st.caption("B.Sc. Wirtschaftswissenschaften · Uni Kassel · PO 2020 · Wintersemester 2026/27")
+
+with st.container(border=True):
+    st.markdown("**Wofür ist StudyControl?** StudyControl hilft dir, dein Wintersemester 2026/27 im B.Sc. "
+                "Wirtschaftswissenschaften (PO 2020) an der Uni Kassel zu planen. Du gibst deinen Studienstand, deine "
+                "Arbeitszeiten und deine Wünsche ein. Der Planer schlägt passende Lehrveranstaltungen aus dem "
+                "eCampus-Katalog vor, prüft sie auf Überschneidungen mit deinen Terminen und begründet jede Auswahl "
+                "mit den Regeln, auf die er sich stützt.")
+    s1, s2, s3 = st.columns(3)
+    s1.markdown(":material/looks_one: **Angaben ausfüllen**  \nStudienstand, bestandene Module, Arbeitszeiten "
+                "und Wünsche. Leere Felder sind erlaubt.")
+    s2.markdown(":material/looks_two: **Plan erstellen**  \nEin KI-Modell (Google Gemini) wählt aus, der Code prüft "
+                "den Vorschlag auf Überschneidungen.")
+    s3.markdown(":material/looks_3: **Plan nutzen**  \nWochenplan ansehen, in den Kalender exportieren und unten "
+                "rechts Fragen an den Planer stellen.")
+    st.caption("Studentischer Prototyp aus dem Kurs Prompt Engineering. Verbindlich sind eCampus und Prüfungsordnung.")
+
 kopf = st.container()          # Kennzahlen werden am Ende befüllt, wenn der Plan feststeht
 
 TAB_ANGABEN = ":material/edit_note: Angaben"
@@ -143,28 +161,80 @@ tab_angaben, tab_vorschlag, tab_woche = st.tabs([TAB_ANGABEN, TAB_VORSCHLAG, TAB
 
 # ---------------------------------------------------------------- Tab „Angaben“
 
+RICHTWERT_CP = 30   # 180 CP in sechs Semestern (PO-1, PO-2): Richtwert, wenn kein CP-Ziel angegeben ist
 pflicht = [c for c in MODULE if " " not in c]                      # B1–B18, B25 ohne Schwerpunktmodule
 sp_module = [c for c in MODULE if " " in c]
 grundlagen = [c for c in pflicht if int(c[1:]) <= 15]                # B1–B15: Pflichtmodule der Grundlagen
 aufbau = [c for c in pflicht if int(c[1:]) > 15]                     # B16–B18, B25: parallel zu den Schwerpunkten
 
+
+def sp_von(code):
+    """„B19/20 SP1 P1“ -> „SP1“ (Schlüssel wie in katalog["specializations"])."""
+    treffer = re.search(r"SP(\d)", code)
+    return f"SP{treffer.group(1)}" if treffer else None
+
+
 with tab_angaben:
     _, mitte, _ = st.columns([1, 4, 1])
 with mitte:
-    st.write("Fülle aus, was du weißt. Leere Felder sind erlaubt; der Planer fragt dann gezielt nach.")
+    st.write("Fülle aus, was du weißt. Leere Felder sind erlaubt; der Planer fragt dann gezielt nach. "
+             "Das :material/help: neben jedem Feld erklärt, was gemeint ist.")
+
+    with st.container(border=True):
+        st.markdown("#### :material/school: Dein Studium")
+        c1, c2, c3 = st.columns(3)
+        fachsemester = c1.number_input(
+            "Fachsemester", min_value=1, max_value=12, value=1,
+            help="In welchem Fachsemester bist du im Wintersemester 2026/27? Das Studium beginnt immer im Winter, "
+                 "das 1., 3. und 5. Semester liegen also im Winter.")
+        cp = c2.number_input(
+            "Bisher erreichte CP", min_value=0, max_value=180, value=0, step=3,
+            help="Alle Credits, die du bisher insgesamt bestanden hast (siehe Notenspiegel im eCampus). "
+                 "Insgesamt sind es 180 CP.")
+        ziel_cp = c3.number_input(
+            "CP-Ziel (0 = ca. 30 CP)", min_value=0, max_value=60, value=0, step=3,
+            help="Wie viele Credits willst du dieses Semester ungefähr schaffen? Ein Modul hat meist 6 CP. "
+                 "Lässt du 0 stehen, zielt der Planer auf etwa 30 CP, also ein Vollzeitsemester.")
+        schwerpunkte = st.multiselect(
+            "Schwerpunkte (höchstens zwei)", list(katalog["specializations"]),
+            format_func=lambda s: f"{s} {katalog['specializations'][s]}", max_selections=2,
+            help="Im Studium wählst du genau zwei Schwerpunkte (PO-7). Sobald du einen angibst, blendet die App die "
+                 "Module der anderen Schwerpunkte aus und der Planer schlägt nur noch Module deiner Schwerpunkte vor. "
+                 "Noch nicht entschieden? Dann leer lassen.")
+    sp_sichtbar = [c for c in sp_module if not schwerpunkte or sp_von(c) in schwerpunkte]
 
     with st.container(border=True):
         st.markdown("#### :material/task_alt: Bereits bestandene Module")
         st.caption("Tippe an, was du schon bestanden hast – diese Module werden nicht mehr eingeplant.")
-        bestanden_unbekannt = st.checkbox("Ich weiß nicht genau, welche Module ich bestanden habe")
+        bestanden_unbekannt = st.checkbox(
+            "Ich weiß nicht genau, welche Module ich bestanden habe",
+            help="Dann rechnet der Planer mit deiner CP-Zahl und fragt gezielt nach, statt einzelne Module "
+                 "auszuschließen.")
         bestanden = []
         if not bestanden_unbekannt:
-            bestanden = ((st.pills("Grundlagenmodule (Pflicht, B1–B15)", grundlagen, selection_mode="multi",
-                                   format_func=modulname) or [])
-                         + (st.pills("Aufbaumodule (B16–B18, B25)", aufbau, selection_mode="multi",
-                                     format_func=modulname) or [])
-                         + (st.pills("Schwerpunktmodule (B19–B24)", sp_module, selection_mode="multi",
-                                     format_func=modulname) or []))
+            if st.checkbox("Alle Grundlagenmodule (B1–B15) vollständig bestanden", key="alle_grundlagen",
+                           help="Setze den Haken, wenn du alle 15 Grundlagenmodule (90 CP) bestanden hast. "
+                                "Dann musst du sie nicht einzeln antippen."):
+                bestanden += grundlagen
+            else:
+                bestanden += st.pills(
+                    "Bestandene Grundlagenmodule (Pflicht, B1–B15)", grundlagen, selection_mode="multi",
+                    format_func=modulname,
+                    help="Tippe jedes Grundlagenmodul an, das du schon bestanden hast. Ab 60 CP aus B1–B15 darfst du "
+                         "mit Aufbau- und Schwerpunktmodulen beginnen (PO-5).") or []
+            if st.checkbox("Alle Aufbaumodule (B16–B18, B25) vollständig bestanden", key="alle_aufbau",
+                           help="Setze den Haken, wenn du B16, B17, B18 und B25 Schlüsselkompetenzen komplett "
+                                "bestanden hast."):
+                bestanden += aufbau
+            else:
+                bestanden += st.pills(
+                    "Bestandene Aufbaumodule (B16–B18, B25)", aufbau, selection_mode="multi", format_func=modulname,
+                    help="Aufbaumodule laufen parallel zu den Schwerpunkten. B16–B18 gehen ab 60 CP aus B1–B15 "
+                         "(PO-5), B25 hat diese Voraussetzung nicht.") or []
+            bestanden += st.pills(
+                "Bestandene Schwerpunktmodule (B19–B24)", sp_sichtbar, selection_mode="multi", format_func=modulname,
+                help="Je Schwerpunkt zwei Pflichtmodule und ein Wahlpflichtbereich. Angezeigt werden nur die Module "
+                     "deiner gewählten Schwerpunkte; ohne Auswahl alle.") or []
         st.caption(":material/info: Aufbau- und Schwerpunktmodule (B16–B24) gehen ab 60 CP aus B1–B15, auch wenn "
                    "noch nicht alle Grundlagen bestanden sind (PO-5). B25 hat diese Voraussetzung nicht.")
 
@@ -172,17 +242,24 @@ with mitte:
         st.markdown("#### :material/library_books: Deine Module in diesem Semester (optional)")
         wunsch = st.multiselect(
             "Welche Module willst du dieses Semester auf jeden Fall belegen?",
-            [c for c in grundlagen + aufbau + sp_module if c not in bestanden], format_func=modulname,
-            help="Der Planer plant diese Module ein und schlägt weitere passende vor, bis dein CP-Ziel erreicht ist.")
+            [c for c in grundlagen + aufbau + sp_sichtbar if c not in bestanden], format_func=modulname,
+            help="Der Planer plant diese Module fest ein und schlägt weitere passende vor, bis dein CP-Ziel "
+                 "(ohne Angabe etwa 30 CP) erreicht ist. Leer lassen, wenn der Planer frei vorschlagen soll.")
 
     with st.container(border=True):
         st.markdown("#### :material/work: Deine Arbeitszeiten und freien Tage")
-        arbeitstage = st.pills("Feste Arbeitstage (ganztägig blockiert)", [t for t in TAGE if t != "Samstag"],
-                               selection_mode="multi", format_func=lambda t: KURZ[t]) or []
+        arbeitstage = st.pills(
+            "Feste Arbeitstage (ganztägig blockiert)", [t for t in TAGE if t != "Samstag"],
+            selection_mode="multi", format_func=lambda t: KURZ[t],
+            help="Tage, an denen du den ganzen Tag arbeitest. An diesen Tagen plant der Planer keine "
+                 "Veranstaltungen.") or []
         a1, a2 = st.columns([1, 1], vertical_alignment="bottom")
-        wochenstunden = a1.number_input("Arbeitsstunden pro Woche ohne feste Tage", min_value=0, max_value=40, value=0,
-                                        help="Diese Stunden müssen Mo–Fr zwischen 07:00 und 17:00 neben der Uni Platz finden.")
-        keine_arbeit = a2.checkbox("Ich arbeite nicht neben dem Studium")
+        wochenstunden = a1.number_input(
+            "Arbeitsstunden pro Woche ohne feste Tage", min_value=0, max_value=40, value=0,
+            help="Wenn du keine festen Tage hast, sondern nur eine Stundenzahl (z. B. 20 h): Diese Stunden müssen "
+                 "Mo–Fr zwischen 07:00 und 17:00 neben der Uni Platz finden. Der Code prüft das.")
+        keine_arbeit = a2.checkbox("Ich arbeite nicht neben dem Studium",
+                                   help="Setze den Haken, damit der Planer nicht nach Arbeitszeiten fragt.")
         with st.expander("Feste Arbeits- oder Pendelzeiten (optional)"):
             arbeit = st.data_editor(
                 [{"Tag": None, "von": None, "bis": None}],
@@ -190,25 +267,21 @@ with mitte:
                 column_config={"Tag": st.column_config.SelectboxColumn("Tag", options=list(TAGE), required=True),
                                "von": st.column_config.TextColumn("von (HH:MM)", required=True),
                                "bis": st.column_config.TextColumn("bis (HH:MM)", required=True)})
-            st.caption("Zeile unten hinzufügen. Leer lassen, wenn du keine festen Zeiten hast.")
-        freie_tage = st.pills("Tage, die frei bleiben müssen", list(TAGE),
-                              selection_mode="multi", format_func=lambda t: KURZ[t]) or []
-
-    with st.container(border=True):
-        st.markdown("#### :material/school: Dein Studium")
-        c1, c2, c3 = st.columns(3)
-        fachsemester = c1.number_input("Fachsemester", min_value=1, max_value=12, value=1)
-        cp = c2.number_input("Bisher erreichte CP", min_value=0, max_value=180, value=0, step=3)
-        ziel_cp = c3.number_input("CP-Ziel dieses Semester (0 = egal)", min_value=0, max_value=60, value=0, step=3,
-                                  help="Ein Modul hat meist 6 CP; 30 CP entsprechen einem Vollzeitsemester.")
-        schwerpunkte = st.multiselect("Schwerpunkte (höchstens zwei)", list(katalog["specializations"]),
-                                      format_func=lambda s: f"{s} {katalog['specializations'][s]}", max_selections=2)
+            st.caption(":material/help: Feste Zeitfenster, z. B. Di 08:00–12:00 Arbeit oder Pendeln. Je Zeile ein "
+                       "Fenster, unten eine Zeile hinzufügen. Leer lassen, wenn du keine festen Zeiten hast.")
+        freie_tage = st.pills(
+            "Tage, die frei bleiben müssen", list(TAGE), selection_mode="multi", format_func=lambda t: KURZ[t],
+            help="Tage ohne Uni, z. B. wegen Familie oder Ehrenamt. Der Planer legt dort keine Veranstaltungen "
+                 "hin.") or []
 
     with st.container(border=True):
         st.markdown("#### :material/chat: In deinen Worten")
-        nachricht = st.text_area("Was brauchst du, was wünschst du dir, was geht nicht? (in eigenen Worten)", height=120,
-                                 placeholder="z. B. Ich arbeite Mo–Mi, möchte die Uni auf zwei Tage bündeln und lieber "
-                                             "Hausarbeiten als Klausuren schreiben.")
+        nachricht = st.text_area(
+            "Was brauchst du, was wünschst du dir, was geht nicht? (in eigenen Worten)", height=120,
+            placeholder="z. B. Ich arbeite Mo–Mi, möchte die Uni auf zwei Tage bündeln und lieber "
+                        "Hausarbeiten als Klausuren schreiben.",
+            help="Alles, was oben nicht passt: Vorlieben, Interessen, Einschränkungen. Bitte keine Namen oder "
+                 "Matrikelnummern.")
 
 
 def lies_arbeitszeiten(zeilen):
@@ -274,15 +347,19 @@ def anfragen(text):
                       "07:00 und 17:00 neben den Lehrveranstaltungen Platz finden")
     if freie_tage:
         zusatz.append("Tage, die frei bleiben müssen: " + ", ".join(freie_tage))
+    ziel_eff = int(ziel_cp) or RICHTWERT_CP
     if ziel_cp:
         zusatz.append(f"Gewünschter Umfang in diesem Semester: etwa {int(ziel_cp)} CP")
+    else:
+        zusatz.append(f"Gewünschter Umfang in diesem Semester: nicht angegeben; plane etwa {RICHTWERT_CP} CP "
+                      "(Richtwert für ein Vollzeitsemester)")
     if wunsch:
         zusatz.append("Module, die die Person dieses Semester auf jeden Fall belegen will: "
                       + ", ".join(modulname(c) for c in wunsch)
                       + ". Plane sie ein, soweit sie zulässig sind, und schlage zusätzlich weitere passende Module vor"
-                      + (f", bis etwa {int(ziel_cp)} CP erreicht sind." if ziel_cp else "."))
+                      + f", bis etwa {ziel_eff} CP erreicht sind.")
     st.session_state["wunsch_beim_planen"] = list(wunsch)
-    st.session_state["ziel_cp"] = int(ziel_cp)
+    st.session_state["ziel_cp"] = ziel_eff
     if keine_arbeit and not (arbeitszeiten or arbeitstage or wochenstunden):
         zusatz.append("Arbeit neben dem Studium: keine")
     st.session_state["wochenstunden"] = int(wochenstunden)
@@ -304,7 +381,9 @@ def anfragen(text):
             st.write(":material/smart_toy: Modell fragt …")
             try:
                 ergebnis = erstelle_plan(variante, profil, text, katalog, fehlende_felder(),
-                                         secrets=werte, profil_zusatz=zusatz)
+                                         secrets=werte, profil_zusatz=zusatz,
+                                         modell=lambda system, user: rufe_modell(system, user, werte,
+                                                                                 versuche=VERSUCHE_APP))
             except Exception as fehler:  # noqa: BLE001
                 ergebnis = {"fehler": fehlertext(fehler)}
             if "fehler" in ergebnis:
@@ -461,7 +540,7 @@ def zeige_plan(antwort, k):
 
             ziel = st.session_state.get("ziel_cp", 0)
             if ziel:
-                text = f"Umfang: etwa {cp_plan} CP, gewünscht {ziel} CP."
+                text = f"Umfang: etwa {cp_plan} CP, Ziel {ziel} CP."
                 if abs(cp_plan - ziel) > 6:
                     st.warning(text, icon=":material/warning:")
                 else:
@@ -580,7 +659,7 @@ def katalog_text():
 
 def profil_fuer_chat():
     zeilen = [f"Fachsemester: {int(fachsemester)}", f"Bisher erreichte CP: {int(cp)}",
-              f"CP-Ziel dieses Semester: {int(ziel_cp) or 'egal'}",
+              f"CP-Ziel dieses Semester: {int(ziel_cp) or f'nicht angegeben (Richtwert {RICHTWERT_CP} CP)'}",
               "Schwerpunkte: " + (", ".join(f"{s} {katalog['specializations'][s]}" for s in schwerpunkte) or "keine Angabe"),
               "Bestandene Module: " + ("unbekannt" if bestanden_unbekannt else (", ".join(bestanden) or "keine")),
               "Gewünschte Module: " + (", ".join(wunsch) or "keine Vorgabe"),
@@ -795,12 +874,12 @@ with kopf:
     if gewaehlt:
         cp_plan, _, n_konf = kennzahlen(gewaehlt[1])
         werte = [("Veranstaltungen im Plan", f"{len(gewaehlt[1]['kurse'])}"),
-                 ("CP dieses Semester", f"{cp_plan}" + (f" / Ziel {int(ziel_cp)}" if ziel_cp else "")),
+                 ("CP dieses Semester", f"{cp_plan} / Ziel {int(ziel_cp) or RICHTWERT_CP}"),
                  ("Arbeit pro Woche", arbeit_text),
                  ("Überschneidungen", "✓ keine" if not n_konf else f"⚠ {n_konf}")]
     else:
         werte = [("Veranstaltungen im Plan", "0"),
-                 ("CP dieses Semester", "0" + (f" / Ziel {int(ziel_cp)}" if ziel_cp else "")),
+                 ("CP dieses Semester", f"0 / Ziel {int(ziel_cp) or RICHTWERT_CP}"),
                  ("Arbeit pro Woche", arbeit_text),
                  ("Überschneidungen", "–")]
     for spalte, (label, wert) in zip(st.columns(4), werte):
