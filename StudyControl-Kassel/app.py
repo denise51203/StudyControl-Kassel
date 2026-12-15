@@ -4,10 +4,14 @@ Start lokal:  streamlit run app.py
 Einstellungen: .streamlit/secrets.toml (lokal) bzw. "Secrets" auf Streamlit Community Cloud,
 siehe .streamlit/secrets.toml.example. Aussehen: .streamlit/config.toml.
 
-Aufbau: Kennzahlen oben, Tabs „Angaben“, „KI-Vorschlag“, „Wochenplan“ und der Chat „Fragen an den Planer“.
-Planerstellung und Prüfung sind unverändert (erstelle_plan mit P*). Der Chat ist eine Erweiterung:
-er beantwortet Fragen zu Plan, Prüfungsordnung und Katalog, ändert den Plan aber nicht und wurde
-in der Hauptstudie nicht getestet.
+Aufbau: Kennzahlen oben, Tabs „Angaben“, „KI-Vorschlag“, „Wochenplan“ und der Chat „Fragen an den Planer“
+als Seitenleiste rechts (Knopf unten rechts). „Plan erstellen“ steht am Ende der Angaben und wechselt
+danach automatisch zum Tab „KI-Vorschlag“.
+
+Änderungen gegenüber der Hauptstudie (nach der Studie ergänzt, nicht getestet):
+- Chat: beantwortet Fragen zu Plan, Prüfungsordnung und Katalog, ändert den Plan nicht.
+- Wunschmodule: werden eingeplant und um weitere passende Module ergänzt (bisher: nur diese planen).
+Prompt P*, Vorfilter und Prüfung durch den Code sind unverändert.
 """
 import csv
 import html
@@ -131,14 +135,18 @@ st.title("StudyControl")
 st.caption("B.Sc. Wirtschaftswissenschaften · Uni Kassel · PO 2020 · Wintersemester 2026/27")
 kopf = st.container()          # Kennzahlen werden am Ende befüllt, wenn der Plan feststeht
 
-tab_angaben, tab_vorschlag, tab_woche = st.tabs([":material/edit_note: Angaben", ":material/auto_awesome: KI-Vorschlag",
-                                                 ":material/calendar_view_week: Wochenplan"])
+TAB_ANGABEN = ":material/edit_note: Angaben"
+TAB_VORSCHLAG = ":material/auto_awesome: KI-Vorschlag"
+TAB_WOCHE = ":material/calendar_view_week: Wochenplan"
+tab_angaben, tab_vorschlag, tab_woche = st.tabs([TAB_ANGABEN, TAB_VORSCHLAG, TAB_WOCHE], key="seite", on_change="rerun")
 
 
 # ---------------------------------------------------------------- Tab „Angaben“
 
 pflicht = [c for c in MODULE if " " not in c]                      # B1–B18, B25 ohne Schwerpunktmodule
 sp_module = [c for c in MODULE if " " in c]
+grundlagen = [c for c in pflicht if int(c[1:]) <= 15]                # B1–B15: Pflichtmodule der Grundlagen
+aufbau = [c for c in pflicht if int(c[1:]) > 15]                     # B16–B18, B25: parallel zu den Schwerpunkten
 
 with tab_angaben:
     _, mitte, _ = st.columns([1, 4, 1])
@@ -151,17 +159,21 @@ with mitte:
         bestanden_unbekannt = st.checkbox("Ich weiß nicht genau, welche Module ich bestanden habe")
         bestanden = []
         if not bestanden_unbekannt:
-            bestanden = ((st.pills("Grundlagen- und Aufbaumodule", pflicht, selection_mode="multi",
+            bestanden = ((st.pills("Grundlagenmodule (Pflicht, B1–B15)", grundlagen, selection_mode="multi",
                                    format_func=modulname) or [])
-                         + (st.pills("Schwerpunktmodule", sp_module, selection_mode="multi",
+                         + (st.pills("Aufbaumodule (B16–B18, B25)", aufbau, selection_mode="multi",
+                                     format_func=modulname) or [])
+                         + (st.pills("Schwerpunktmodule (B19–B24)", sp_module, selection_mode="multi",
                                      format_func=modulname) or []))
+        st.caption(":material/info: Aufbau- und Schwerpunktmodule (B16–B24) gehen ab 60 CP aus B1–B15, auch wenn "
+                   "noch nicht alle Grundlagen bestanden sind (PO-5). B25 hat diese Voraussetzung nicht.")
 
     with st.container(border=True):
         st.markdown("#### :material/library_books: Deine Module in diesem Semester (optional)")
         wunsch = st.multiselect(
-            "Welche Module willst du dieses Semester belegen? (leer lassen = der Planer schlägt vor)",
-            [c for c in pflicht + sp_module if c not in bestanden], format_func=modulname,
-            help="Der Planer plant dann nur für diese Module.")
+            "Welche Module willst du dieses Semester auf jeden Fall belegen?",
+            [c for c in grundlagen + aufbau + sp_module if c not in bestanden], format_func=modulname,
+            help="Der Planer plant diese Module ein und schlägt weitere passende vor, bis dein CP-Ziel erreicht ist.")
 
     with st.container(border=True):
         st.markdown("#### :material/work: Deine Arbeitszeiten und freien Tage")
@@ -197,7 +209,6 @@ with mitte:
         nachricht = st.text_area("Was brauchst du, was wünschst du dir, was geht nicht? (in eigenen Worten)", height=120,
                                  placeholder="z. B. Ich arbeite Mo–Mi, möchte die Uni auf zwei Tage bündeln und lieber "
                                              "Hausarbeiten als Klausuren schreiben.")
-    st.caption("Weiter im Tab „KI-Vorschlag“.")
 
 
 def lies_arbeitszeiten(zeilen):
@@ -215,9 +226,24 @@ def lies_arbeitszeiten(zeilen):
 
 
 arbeitszeiten, zeitfehler = lies_arbeitszeiten(arbeit if isinstance(arbeit, list) else arbeit.to_dict("records"))
+uebrig = MAX_ANFRAGEN - st.session_state.get("anfragen", 0)
+
+
+def plan_anstossen():
+    """Merkt die Anfrage vor und wechselt zum Tab „KI-Vorschlag“, wo der Plan erstellt und angezeigt wird."""
+    st.session_state["jetzt_planen"] = True
+    st.session_state["seite"] = TAB_VORSCHLAG
+
+
 with mitte:
     for f in zeitfehler:
         st.error(f, icon=":material/error:")
+    st.info("Bitte keine Namen, Matrikelnummern oder andere persönliche Daten eingeben. "
+            "Die Eingaben werden an einen KI-Dienst (Google Gemini) gesendet.", icon=":material/shield_person:")
+    st.button("Plan erstellen", type="primary", disabled=bool(zeitfehler) or uebrig <= 0, on_click=plan_anstossen,
+              icon=":material/auto_awesome:", width="stretch")
+    if uebrig <= 0:
+        st.info("Maximale Anzahl Anfragen in dieser Sitzung erreicht. Lade die Seite neu, um von vorn zu beginnen.")
 
 
 # ---------------------------------------------------------------- Plan anfordern (Logik unverändert)
@@ -239,7 +265,7 @@ def anfragen(text):
     profil = Profil(fachsemester=int(fachsemester), bestanden=None if bestanden_unbekannt else set(bestanden),
                     cp_gesamt=int(cp), schwerpunkte=[f"SP {s[2:]}" for s in schwerpunkte],   # Katalog: "SP1" -> Module: "SP 1"
                     arbeitszeiten=arbeitszeiten + ganztags,
-                    wunschmodule=set(wunsch) or None)
+                    wunschmodule=None)   # Wunschmodule nicht als Filter, sondern als Vorgabe (siehe zusatz)
     zusatz = []
     if arbeitstage:
         zusatz.append("Feste Arbeitstage (ganztägig blockiert): " + ", ".join(arbeitstage))
@@ -250,6 +276,12 @@ def anfragen(text):
         zusatz.append("Tage, die frei bleiben müssen: " + ", ".join(freie_tage))
     if ziel_cp:
         zusatz.append(f"Gewünschter Umfang in diesem Semester: etwa {int(ziel_cp)} CP")
+    if wunsch:
+        zusatz.append("Module, die die Person dieses Semester auf jeden Fall belegen will: "
+                      + ", ".join(modulname(c) for c in wunsch)
+                      + ". Plane sie ein, soweit sie zulässig sind, und schlage zusätzlich weitere passende Module vor"
+                      + (f", bis etwa {int(ziel_cp)} CP erreicht sind." if ziel_cp else "."))
+    st.session_state["wunsch_beim_planen"] = list(wunsch)
     st.session_state["ziel_cp"] = int(ziel_cp)
     if keine_arbeit and not (arbeitszeiten or arbeitstage or wochenstunden):
         zusatz.append("Arbeit neben dem Studium: keine")
@@ -371,6 +403,8 @@ def kurskarte(kk):
         with st.container(horizontal=True, gap="small"):
             if kk.get("modul"):
                 st.badge(modulname(kk["modul"]), icon=":material/bookmark:", color="primary")
+            if kk.get("modul") in st.session_state.get("wunsch_beim_planen", []):
+                st.badge("Dein Wunsch", icon=":material/star:", color="orange")
             sprache = {"German": "Deutsch", "English": "Englisch"}.get(kurs.get("language"), "–")
             st.badge(sprache, icon=":material/translate:", color="gray")
         st.caption(f":material/schedule: {termine_text(kurs)}  \n:material/groups: Tutorium: {kk.get('tutorium') or '–'}")
@@ -446,6 +480,10 @@ def zeige_plan(antwort, k):
                 st.warning(f"Einzeltermin: {t}", icon=":material/warning:")
             for t in p["klausur_warnungen"]:
                 st.warning(f"Klausuren dicht beieinander: {t}", icon=":material/warning:")
+            geplant = {kk.get("modul") for kk in v["kurse"]}
+            for w in st.session_state.get("wunsch_beim_planen", []):
+                if w not in geplant:
+                    st.warning(f"Dein Wunschmodul fehlt in diesem Vorschlag: {modulname(w)}", icon=":material/warning:")
 
             if eng:
                 for kk in v["kurse"]:
@@ -522,7 +560,7 @@ Regeln:
    Studienberatung. Erfinde keine Termine, Räume, Credits, Kurse oder Regeln.
 4. Überschneidungen, Arbeitszeit und Klausurabstände hat der Code geprüft. Widersprich diesen Ergebnissen nicht.
 5. Du änderst den Plan nicht selbst. Will die Person etwas ändern, sag, welche Angabe sie im Tab „Angaben“
-   ändern kann, und dass sie danach im Tab „KI-Vorschlag“ erneut „Plan erstellen“ drückt.
+   ändern kann, und dass sie danach dort unten erneut auf „Plan erstellen“ klickt.
 6. Frag nie nach Namen, Matrikelnummern oder anderen persönlichen Daten.
 7. Verbindlich sind eCampus und Prüfungsordnung; sag das, wenn es um Fristen oder Zulassungen geht."""
 
@@ -618,17 +656,23 @@ def merke_beispielfrage():
     st.session_state["beispielfrage"] = None
 
 
-def zeige_chat():
-    st.markdown("#### :material/forum: Fragen an den Planer")
+def chat_oeffnen():
+    st.session_state["chat_sichtbar"] = True
+
+
+def chat_schliessen():
+    st.session_state["chat_sichtbar"] = False
+
+
+@st.dialog("Fragen an den Planer", width="medium", position="right", icon=":material/forum:",
+           on_dismiss=chat_schliessen)
+def chat_fenster():
     st.caption("Kennt deinen Plan, die Prüfungsordnung und den Katalog. Frag nach, wenn etwas unklar ist oder du "
                "deinen Plan anpassen möchtest. Der Chat ändert den Plan nicht; verbindlich sind eCampus und "
                "Prüfungsordnung.")
-    if TESTMODUS and not st.session_state.get("ab_gespeichert"):
-        st.caption(":material/lock: Im Testmodus erst nach dem Speichern der Bewertung verfügbar.")
-        return
     gesendet = st.session_state.get("chat_anfragen", 0)
     offen = gesendet < MAX_CHAT
-    verlauf_box = st.container(height=380, border=True)
+    verlauf_box = st.container(height=460, border=True)
     st.pills("Beispielfragen", BEISPIELFRAGEN, key="beispielfrage", on_change=merke_beispielfrage,
              label_visibility="collapsed", disabled=not offen)
     eingabe = st.chat_input("Deine Frage …", key="chat_eingabe", disabled=not offen)
@@ -649,28 +693,26 @@ def zeige_chat():
         st.info("Maximale Anzahl Chat-Fragen in dieser Sitzung erreicht. Lade die Seite neu, um von vorn zu beginnen.")
 
 
+def zu_angaben():
+    st.session_state["seite"] = TAB_ANGABEN
+
+
 # ---------------------------------------------------------------- Tab „KI-Vorschlag“
 
-uebrig = MAX_ANFRAGEN - st.session_state.get("anfragen", 0)
 with tab_vorschlag:
-    with st.container(border=True):
-        st.markdown("#### :material/auto_awesome: Plan für das kommende Semester")
-        st.write("Der Planer wählt aus dem Katalog, was du noch brauchst – ohne bestandene Module und ohne "
-                 "Überschneidungen mit deinen Arbeitszeiten. Richtwert: 30 CP pro Semester.")
-        st.info("Bitte keine Namen, Matrikelnummern oder andere persönliche Daten eingeben. "
-                "Die Eingaben werden an einen KI-Dienst (Google Gemini) gesendet.", icon=":material/shield_person:")
-        if zeitfehler:
-            st.error("Bitte die Arbeitszeiten im Tab „Angaben“ korrigieren.", icon=":material/error:")
-        if st.button("Plan erstellen", type="primary", disabled=bool(zeitfehler) or uebrig <= 0,
-                     icon=":material/auto_awesome:", width="stretch"):
-            anfragen(nachricht)
-        if uebrig <= 0:
-            st.info("Maximale Anzahl Anfragen in dieser Sitzung erreicht. Lade die Seite neu, um von vorn zu beginnen.")
+    if st.session_state.pop("jetzt_planen", False) and not zeitfehler and uebrig > 0:
+        anfragen(nachricht)                                   # vorgemerkt vom Knopf „Plan erstellen“ in den Angaben
+        uebrig = MAX_ANFRAGEN - st.session_state.get("anfragen", 0)
 
     antworten = st.session_state.get("antworten")
     reihenfolge = st.session_state.get("reihenfolge", [])
     namen = {v: f"Plan {chr(65 + i)}" for i, v in enumerate(reihenfolge)}      # „Plan A“, „Plan B“
-    if antworten:
+    if not antworten:
+        st.info("Noch kein Plan. Fülle die Angaben aus und klicke dort auf „Plan erstellen“.",
+                icon=":material/auto_awesome:")
+        st.button("Zu den Angaben", icon=":material/arrow_back:", on_click=zu_angaben)
+    else:
+        st.button("Angaben ändern", icon=":material/arrow_back:", on_click=zu_angaben, type="tertiary")
         if len(reihenfolge) == 1:
             st.subheader("Vorschläge")
             zeige_plan(antworten[reihenfolge[0]], "einzeln")
@@ -714,9 +756,6 @@ with tab_vorschlag:
                     with st.expander("Für das Testteam: Welche Variante war welcher Plan?"):
                         for v in reihenfolge:
                             st.write(f"**{namen[v]}** = {'P* (alle drei Bausteine)' if v == VARIANTE else 'B0 (Basislinie)'}")
-
-    with st.container(border=True):
-        zeige_chat()
 
 
 # ---------------------------------------------------------------- Tab „Wochenplan“
@@ -768,3 +807,18 @@ with kopf:
         spalte.metric(label, wert, border=True)
     if gewaehlt and len(optionen) > 1:
         st.caption(f"Kennzahlen für: {gewaehlt[4]} (im Tab „Wochenplan“ umschaltbar)")
+
+
+# ---------------------------------------------------------------- Chat-Knopf unten rechts und Chat-Fenster
+
+chat_gesperrt = TESTMODUS and not st.session_state.get("ab_gespeichert")   # blinder A/B-Vergleich bleibt sauber
+with st.container(key="chat_knopf"):
+    st.button("Fragen an den Planer", icon=":material/forum:", type="primary", on_click=chat_oeffnen,
+              key="chat_oeffnen_knopf", disabled=chat_gesperrt,
+              help="Im Testmodus erst nach dem Speichern der Bewertung verfügbar." if chat_gesperrt else None)
+st.html("""<style>
+.st-key-chat_knopf{position:fixed;right:28px;bottom:28px;z-index:999;width:auto !important}
+.st-key-chat_knopf button{border-radius:999px;padding:.65rem 1.2rem;box-shadow:0 6px 18px rgba(31,58,95,.28)}
+</style>""")
+if st.session_state.get("chat_sichtbar") and not chat_gesperrt:
+    chat_fenster()
